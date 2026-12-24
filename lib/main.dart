@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'lokasi.dart';
+import 'momen.dart';
 import 'profil.dart';
 import 'wishlist.dart';
 
@@ -120,16 +121,8 @@ class _HomeState extends State<Home> {
   void lokasi() =>
       Navigator.push(context, MaterialPageRoute(builder: (_) => const LokasiPage()));
 
-  void momen() => buka('Momen', [
-        Row(children: [
-          tombol(Icons.sentiment_satisfied_alt_outlined, 'Status'),
-          tombol(Icons.camera_alt_outlined, 'Bagikan'),
-          tombol(Icons.book_outlined, 'Cerita'),
-        ]),
-        baris(Icons.help_outline_rounded, 'Pertanyaan harian'),
-        baris(Icons.timeline_rounded, 'Garis waktu'),
-        baris(Icons.public_rounded, 'Peta Cinta'),
-      ]);
+  void momen() =>
+      Navigator.push(context, MaterialPageRoute(builder: (_) => const MomenPage()));
 
   void main_() => buka('Main', [baris(Icons.sports_esports_outlined, 'Permainan')]);
 
