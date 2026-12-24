@@ -16,7 +16,12 @@ jobs:
       - run: sed -i 's/android:label="ell_ubill"/android:label="Ell \&amp; Ubill"/' android/app/src/main/AndroidManifest.xml
       - run: printf '\nandroid {\n    lint {\n        checkReleaseBuilds = false\n    }\n}\n' >> android/app/build.gradle.kts
       - run: flutter pub get
-      - run: flutter build apk --release --build-number=${{ github.run_number }}
+      - name: Bangun APK
+        shell: bash
+        run: flutter build apk --release --build-number=${{ github.run_number }} 2>&1 | tee log.txt
+      - name: LIHAT ERROR
+        if: failure()
+        run: grep -E -A20 "What went wrong|^lib/.*Error" log.txt || tail -n 60 log.txt
       - name: Pasang cap tetap
         env:
           SANDI: ${{ secrets.KUNCI_SANDI }}
