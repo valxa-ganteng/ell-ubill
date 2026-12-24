@@ -5,7 +5,24 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() => runApp(MaterialApp(
       title: 'Ell & Ubill',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(colorSchemeSeed: const Color(0xFF8E3B6F), useMaterial3: true),
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF333333),
+          dynamicSchemeVariant: DynamicSchemeVariant.monochrome,
+          primary: const Color(0xFF333333),
+          surface: Colors.white,
+          onSurface: const Color(0xFF222222),
+          surfaceContainerHigh: Colors.white,
+          surfaceTint: Colors.transparent,
+        ),
+        scaffoldBackgroundColor: Colors.white,
+        appBarTheme: const AppBarTheme(backgroundColor: Colors.white, scrolledUnderElevation: 0),
+        navigationBarTheme: const NavigationBarThemeData(
+            backgroundColor: Colors.white, indicatorColor: Color(0xFFEEEEEE)),
+        floatingActionButtonTheme: const FloatingActionButtonThemeData(
+            backgroundColor: Color(0xFF333333), foregroundColor: Colors.white),
+      ),
       home: const Home(),
     ));
 
@@ -73,13 +90,12 @@ class _HomeState extends State<Home> {
 
   Widget kita() => Center(
       child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-        const Text('\u2764\uFE0F', style: TextStyle(fontSize: 64)),
         Text('$hari', style: const TextStyle(fontSize: 96, fontWeight: FontWeight.w800)),
         const Text('hari bersama', style: TextStyle(fontSize: 20)),
         const SizedBox(height: 24),
         TextButton(
             onPressed: pilihTanggal,
-            child: Text('Sejak ${jadian.day}/${jadian.month}/${jadian.year} (ketuk untuk ubah)')),
+            child: Text('Sejak ${jadian.day}/${jadian.month}/${jadian.year}')),
       ]),
     );
 
