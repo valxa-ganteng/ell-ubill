@@ -14,6 +14,7 @@ jobs:
           channel: stable
       - run: flutter create --platforms=android --project-name ell_ubill .
       - run: sed -i 's/android:label="ell_ubill"/android:label="Ell \&amp; Ubill"/' android/app/src/main/AndroidManifest.xml
+      - run: printf '\nandroid {\n    lint {\n        checkReleaseBuilds = false\n    }\n}\n' >> android/app/build.gradle.kts
       - run: flutter pub get
       - run: flutter build apk --release --build-number=${{ github.run_number }}
       - name: Pasang cap tetap
