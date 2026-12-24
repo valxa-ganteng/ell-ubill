@@ -1,30 +1,14 @@
-name: Buat APK
-on: [push, workflow_dispatch]
-jobs:
-  apk:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-      - run: flutter create --platforms=android --project-name ell_ubill .
-      - run: sed -i 's/android:label="ell_ubill"/android:label="Ell \&amp; Ubill"/' android/app/src/main/AndroidManifest.xml
-      - run: printf '\nandroid {\n    lint {\n        checkReleaseBuilds = false\n    }\n}\n' >> android/app/build.gradle.kts
-      - run: flutter pub get
-      - run: flutter build apk --release --build-number=${{ github.run_number }}
-      - name: Pasang cap tetap
-        env:
-          SANDI: ${{ secrets.KUNCI_SANDI }}
-        run: |
-          APKSIGNER=$(ls $ANDROID_HOME/build-tools/*/apksigner | sort -V | tail -n 1)
-          $APKSIGNER sign --ks ell-ubill.jks --ks-key-alias ellubill --ks-pass env:SANDI --key-pass env:SANDI --out ell-ubill.apk build/app/outputs/flutter-apk/app-release.apk
-          $APKSIGNER verify ell-ubill.apk
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ell-ubill-apk
-          path: ell-ubill.apk
+name: ell_ubill
+publish_to: none
+version: 1.0.0+1
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+dependencies:
+  flutter:
+    sdk: flutter
+  shared_preferences: ^2.3.0
+  image_picker: ^1.1.2
+  path_provider: ^2.1.4
+  url_launcher: ^6.3.0
+flutter:
+  uses-material-design: true
