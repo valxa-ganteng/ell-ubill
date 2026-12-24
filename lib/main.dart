@@ -1,6 +1,6 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'wishlist.dart';
 
 void main() => runApp(MaterialApp(
       title: 'Ell & Ubill',
@@ -73,7 +73,6 @@ class Home extends StatefulWidget {
 class _HomeState extends State<Home> {
   int tab = 0;
   DateTime jadian = DateTime(2025, 12, 20);
-  List<Map<String, dynamic>> wish = [];
   SharedPreferences? prefs;
 
   @override
@@ -87,14 +86,12 @@ class _HomeState extends State<Home> {
     setState(() {
       prefs = p;
       jadian = DateTime.tryParse(p.getString('jadian') ?? '') ?? jadian;
-      wish = List<Map<String, dynamic>>.from(jsonDecode(p.getString('wish') ?? '[]'));
     });
   }
 
   void ubah(VoidCallback f) {
     setState(f);
     prefs?.setString('jadian', jadian.toIso8601String());
-    prefs?.setString('wish', jsonEncode(wish));
   }
 
   int get hari {
@@ -108,22 +105,6 @@ class _HomeState extends State<Home> {
     final d = await showDatePicker(
         context: context, initialDate: jadian, firstDate: DateTime(2000), lastDate: DateTime.now());
     if (d != null) ubah(() => jadian = d);
-  }
-
-  Future<void> tambah() async {
-    var teks = '';
-    final hasil = await showDialog<String>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Keinginan baru'),
-        content: TextField(autofocus: true, onChanged: (v) => teks = v),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Batal')),
-          FilledButton(onPressed: () => Navigator.pop(c, teks.trim()), child: const Text('Simpan')),
-        ],
-      ),
-    );
-    if (hasil != null && hasil.isNotEmpty) ubah(() => wish.add({'t': hasil, 'ok': false}));
   }
 
   void buka(String judul, List<Widget> isi) => Navigator.push(
@@ -188,29 +169,17 @@ class _HomeState extends State<Home> {
         baris(Icons.favorite_border, 'Hal yang disukai'),
       ]);
 
-  Widget daftar() => wish.isEmpty
-      ? const Center(child: Text('Belum ada keinginan. Tekan + untuk menambah.'))
-      : ListView(children: [
-          for (final w in wish)
-            CheckboxListTile(
-              controlAffinity: ListTileControlAffinity.leading,
-              value: w['ok'] as bool,
-              title: Text(w['t'] as String),
-              onChanged: (v) => ubah(() => w['ok'] = v),
-              secondary: IconButton(
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: () => ubah(() => wish.remove(w))),
-            ),
-        ]);
-
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Ell & Ubill')),
         body: prefs == null
             ? const Center(child: CircularProgressIndicator())
-            : [kita(), const Center(child: Text('Nonton bareng segera hadir')), daftar(), profil()][tab],
-        floatingActionButton:
-            tab == 2 ? FloatingActionButton(onPressed: tambah, child: const Icon(Icons.add)) : null,
+            : [
+                kita(),
+                const Center(child: Text('Nonton bareng segera hadir')),
+                const WishlistPage(),
+                profil(),
+              ][tab],
         bottomNavigationBar: NavigationBar(
           selectedIndex: tab,
           onDestinationSelected: (i) => setState(() => tab = i),
