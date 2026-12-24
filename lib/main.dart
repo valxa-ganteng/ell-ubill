@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'lokasi.dart';
+import 'profil.dart';
 import 'wishlist.dart';
 
 void main() => runApp(MaterialApp(
@@ -115,16 +117,8 @@ class _HomeState extends State<Home> {
                 body: ListView(padding: const EdgeInsets.all(16), children: isi),
               )));
 
-  void lokasi() => buka('Lokasi', [
-        peta('Peta segera hadir', 280),
-        const SizedBox(height: 12),
-        baris(Icons.battery_5_bar_rounded, 'Baterai pasangan'),
-        baris(Icons.speed_rounded, 'Kecepatan'),
-        baris(Icons.home_outlined, 'Tempat favorit'),
-        baris(Icons.history_rounded, 'Riwayat lokasi'),
-        baris(Icons.bedtime_outlined, 'Laporan tidur'),
-        baris(Icons.streetview_rounded, 'Tampilan jalan'),
-      ]);
+  void lokasi() =>
+      Navigator.push(context, MaterialPageRoute(builder: (_) => const LokasiPage()));
 
   void momen() => buka('Momen', [
         Row(children: [
@@ -161,17 +155,6 @@ class _HomeState extends State<Home> {
         ]),
       );
 
-  Widget profil() => ListView(padding: const EdgeInsets.all(16), children: [
-        const CircleAvatar(
-            radius: 52,
-            backgroundColor: abu,
-            child: Icon(Icons.person_outline_rounded, size: 48)),
-        const SizedBox(height: 16),
-        baris(Icons.badge_outlined, 'Nama panggilan'),
-        baris(Icons.cake_outlined, 'Tanggal lahir'),
-        baris(Icons.favorite_outline_rounded, 'Hal yang disukai'),
-      ]);
-
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Ell & Ubill')),
@@ -181,7 +164,7 @@ class _HomeState extends State<Home> {
                 kita(),
                 const Center(child: Text('Nonton bareng segera hadir')),
                 const WishlistPage(),
-                profil(),
+                const ProfilPage(),
               ][tab],
         bottomNavigationBar: NavigationBar(
           selectedIndex: tab,
