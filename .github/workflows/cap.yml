@@ -1,0 +1,21 @@
+name: Buat Cap
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  cap:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Buat file cap
+        env:
+          SANDI: ${{ secrets.KUNCI_SANDI }}
+        run: |
+          if [ -f ell-ubill.jks ]; then echo "Cap sudah ada, tidak diganti"; exit 0; fi
+          keytool -genkeypair -keystore ell-ubill.jks -alias ellubill -keyalg RSA -keysize 2048 -validity 10000 -storepass:env SANDI -keypass:env SANDI -dname "CN=Ell Ubill"
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add ell-ubill.jks
+          git commit -m "Tambah cap tetap"
+
+          git push
