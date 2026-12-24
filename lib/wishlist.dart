@@ -25,15 +25,15 @@ Widget gambar(String? path) => path != null && File(path).existsSync()
         color: _abu,
         width: double.infinity,
         height: double.infinity,
-        child: const Icon(Icons.add_photo_alternate_outlined, size: 40));
+        child: const Icon(Icons.add_photo_alternate_outlined, size: 32, color: Color(0xFF999999)));
 
 Widget bintang(int nilai, [void Function(int)? pilih]) =>
     Row(mainAxisSize: MainAxisSize.min, children: [
       for (var i = 1; i <= 5; i++)
         GestureDetector(
           onTap: pilih == null ? null : () => pilih(i),
-          child: Icon(i <= nilai ? Icons.star : Icons.star_border,
-              size: pilih == null ? 16 : 40, color: const Color(0xFFFFB300)),
+          child: Icon(i <= nilai ? Icons.star_rounded : Icons.star_outline_rounded,
+              size: pilih == null ? 18 : 36, color: const Color(0xFF333333)),
         ),
     ]);
 
@@ -112,7 +112,7 @@ class _WishlistState extends State<WishlistPage> {
     showDialog(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('🎲 Ke sini yuk!'),
+        title: const Text('Ke sini yuk!'),
         content: Text(w['t'] as String, style: const TextStyle(fontSize: 22)),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c), child: const Text('Tutup')),
@@ -131,19 +131,22 @@ class _WishlistState extends State<WishlistPage> {
         elevation: 0,
         color: _abu,
         clipBehavior: Clip.antiAlias,
+        margin: const EdgeInsets.only(bottom: 14),
         child: InkWell(
           onTap: () => buka(w),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(child: gambar(w['g'] as String?)),
+            SizedBox(height: 220, child: gambar(w['g'] as String?)),
             Padding(
-              padding: const EdgeInsets.all(8),
+              padding: const EdgeInsets.all(14),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(w['t'] as String,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w700)),
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 4),
                 bintang((w['r'] ?? 0) as int),
-                Text(w['ok'] == true ? '✓ Sudah' : 'Mau ke sini'),
+                const SizedBox(height: 4),
+                Text(w['ok'] == true ? 'Sudah ke sini' : 'Mau ke sini'),
               ]),
             ),
           ]),
@@ -157,7 +160,7 @@ class _WishlistState extends State<WishlistPage> {
         .toList();
     return Scaffold(
       floatingActionButton:
-          FloatingActionButton(onPressed: tambah, child: const Icon(Icons.add)),
+          FloatingActionButton(onPressed: tambah, child: const Icon(Icons.add_rounded)),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -167,16 +170,17 @@ class _WishlistState extends State<WishlistPage> {
                   label: Text(s),
                   selected: saring == s,
                   onSelected: (_) => setState(() => saring = s)),
-            TextButton(onPressed: acak, child: const Text('🎲 Acak')),
+            TextButton.icon(
+                onPressed: acak,
+                icon: const Icon(Icons.auto_awesome_outlined, size: 18),
+                label: const Text('Acak')),
           ]),
         ),
         Expanded(
           child: tampil.isEmpty
               ? const Center(child: Text('Belum ada keinginan. Tekan + untuk menambah.'))
-              : GridView.count(
-                  crossAxisCount: 2,
-                  childAspectRatio: 0.7,
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 80),
+              : ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 80),
                   children: [for (final w in tampil) kartu(w)],
                 ),
         ),
@@ -249,7 +253,7 @@ class _DetailState extends State<Detail> {
     final momen = List<String>.from((w['m'] ?? []) as List);
     return Scaffold(
       appBar: AppBar(title: Text(w['t'] as String), actions: [
-        IconButton(onPressed: tanyaHapus, icon: const Icon(Icons.delete_outline)),
+        IconButton(onPressed: tanyaHapus, icon: const Icon(Icons.delete_outline_rounded)),
       ]),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         GestureDetector(
@@ -267,7 +271,7 @@ class _DetailState extends State<Detail> {
         Wrap(spacing: 8, children: [
           FilledButton.icon(
               onPressed: () => bukaLink('link'),
-              icon: const Icon(Icons.play_arrow),
+              icon: const Icon(Icons.play_arrow_rounded),
               label: const Text('Buka video')),
           OutlinedButton.icon(
               onPressed: () => bukaLink('maps'),
@@ -302,7 +306,7 @@ class _DetailState extends State<Detail> {
         const SizedBox(height: 24),
         FilledButton(
           onPressed: () => ubah(() => w['ok'] = w['ok'] != true),
-          child: Text(w['ok'] == true ? '✓ Sudah ke sini' : 'Tandai sudah ke sini'),
+          child: Text(w['ok'] == true ? 'Sudah ke sini' : 'Tandai sudah ke sini'),
         ),
       ]),
     );
