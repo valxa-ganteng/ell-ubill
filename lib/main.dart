@@ -33,7 +33,7 @@ Widget peta(String teks, [double? tinggi]) => Container(
       width: double.infinity,
       decoration: BoxDecoration(color: abu, borderRadius: BorderRadius.circular(24)),
       child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-        const Icon(Icons.map_outlined, size: 48),
+        const Icon(Icons.map_outlined, size: 40),
         const SizedBox(height: 8),
         Text(teks),
       ]),
@@ -49,7 +49,7 @@ Widget tombol(IconData ikon, String teks, [VoidCallback? aksi]) => Expanded(
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 16),
             child: Column(children: [
-              Icon(ikon, size: 32),
+              Icon(ikon, size: 28),
               const SizedBox(height: 8),
               Text(teks),
             ]),
@@ -118,23 +118,23 @@ class _HomeState extends State<Home> {
   void lokasi() => buka('Lokasi', [
         peta('Peta segera hadir', 280),
         const SizedBox(height: 12),
-        baris(Icons.battery_std, 'Baterai pasangan'),
-        baris(Icons.speed, 'Kecepatan'),
+        baris(Icons.battery_5_bar_rounded, 'Baterai pasangan'),
+        baris(Icons.speed_rounded, 'Kecepatan'),
         baris(Icons.home_outlined, 'Tempat favorit'),
-        baris(Icons.history, 'Riwayat lokasi'),
+        baris(Icons.history_rounded, 'Riwayat lokasi'),
         baris(Icons.bedtime_outlined, 'Laporan tidur'),
-        baris(Icons.streetview, 'Tampilan jalan'),
+        baris(Icons.streetview_rounded, 'Tampilan jalan'),
       ]);
 
   void momen() => buka('Momen', [
         Row(children: [
-          tombol(Icons.mood, 'Status'),
+          tombol(Icons.sentiment_satisfied_alt_outlined, 'Status'),
           tombol(Icons.camera_alt_outlined, 'Bagikan'),
           tombol(Icons.book_outlined, 'Cerita'),
         ]),
-        baris(Icons.help_outline, 'Pertanyaan harian'),
-        baris(Icons.timeline, 'Garis waktu'),
-        baris(Icons.public, 'Peta Cinta'),
+        baris(Icons.help_outline_rounded, 'Pertanyaan harian'),
+        baris(Icons.timeline_rounded, 'Garis waktu'),
+        baris(Icons.public_rounded, 'Peta Cinta'),
       ]);
 
   void main_() => buka('Main', [baris(Icons.sports_esports_outlined, 'Permainan')]);
@@ -162,11 +162,14 @@ class _HomeState extends State<Home> {
       );
 
   Widget profil() => ListView(padding: const EdgeInsets.all(16), children: [
-        const CircleAvatar(radius: 52, backgroundColor: abu, child: Icon(Icons.person, size: 52)),
+        const CircleAvatar(
+            radius: 52,
+            backgroundColor: abu,
+            child: Icon(Icons.person_outline_rounded, size: 48)),
         const SizedBox(height: 16),
         baris(Icons.badge_outlined, 'Nama panggilan'),
         baris(Icons.cake_outlined, 'Tanggal lahir'),
-        baris(Icons.favorite_border, 'Hal yang disukai'),
+        baris(Icons.favorite_outline_rounded, 'Hal yang disukai'),
       ]);
 
   @override
@@ -184,10 +187,10 @@ class _HomeState extends State<Home> {
           selectedIndex: tab,
           onDestinationSelected: (i) => setState(() => tab = i),
           destinations: const [
-            NavigationDestination(icon: Icon(Icons.favorite), label: 'Kita'),
-            NavigationDestination(icon: Icon(Icons.movie), label: 'Nonton'),
-            NavigationDestination(icon: Icon(Icons.checklist), label: 'Wishlist'),
-            NavigationDestination(icon: Icon(Icons.person), label: 'Profil'),
+            NavigationDestination(icon: Icon(Icons.favorite_outline_rounded), label: 'Kita'),
+            NavigationDestination(icon: Icon(Icons.movie_outlined), label: 'Nonton'),
+            NavigationDestination(icon: Icon(Icons.bookmark_border_rounded), label: 'Wishlist'),
+            NavigationDestination(icon: Icon(Icons.person_outline_rounded), label: 'Profil'),
           ],
         ),
       );
