@@ -1,13 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'bagikan.dart';
 import 'wishlist.dart';
 
 const _abu = Color(0xFFF6F6F6);
+const _ungu = Color(0xFF8E6BFF);
 const _bulan = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
 const _hot = [
@@ -19,15 +19,19 @@ const _hot = [
 
 const _interaksi = [
   ['💖', 'Hati Harian'],
+  ['👄', 'Ke sini, yuk'],
   ['👀', 'Lagi apa?'],
+  ['🔥', 'Nyalakan…'],
   ['😉', 'Luv shot'],
   ['🌶️', 'Pedas'],
-  ['🖤', 'Menikmati sendiri'],
-  ['💀', 'Kurasa aku tumbang'],
+  ['🖤', 'Menikmati…'],
+  ['💀', 'Kurasa aku…'],
   ['🤤', 'Manja'],
-  ['📅', 'Haid'],
-  ['🚩', 'Nilai plus'],
+  ['🩸', 'Haid'],
+  ['💚', 'Nilai plus'],
+  ['😘', 'Cup'],
   ['🔋', 'Yuk, isi daya'],
+  ['🥰', 'Luv u'],
   ['🤗', 'Peluk'],
   ['📍', 'Temui aku'],
   ['🥳', 'Hebat'],
@@ -35,9 +39,8 @@ const _interaksi = [
   ['📸', 'Ketahuan'],
 ];
 
-Widget kolase(List<String?> f, int bentuk, [void Function(int)? ketuk]) {
-  Widget isi(int i) => GestureDetector(
-      onTap: ketuk == null ? null : () => ketuk(i), child: gambar(f[i]));
+Widget kolase(List<String?> f, int bentuk) {
+  Widget isi(int i) => gambar(f[i]);
   if (f.length == 1) return isi(0);
   if (bentuk == 0) {
     return Row(children: [Expanded(child: isi(0)), const SizedBox(width: 3), Expanded(child: isi(1))]);
@@ -109,6 +112,8 @@ class _MomenState extends State<MomenPage> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
 
   Future<void> status() async {
+    final p = (profil['p_nama'] ?? '') as String;
+    final pasangan = p.isEmpty ? 'kamu' : p;
     final pilih = await showModalBottomSheet<List<String>>(
       context: context,
       isScrollControlled: true,
@@ -116,45 +121,51 @@ class _MomenState extends State<MomenPage> {
       builder: (c) {
         Widget grid(List<List<String>> isi) => GridView.count(
               crossAxisCount: 4,
-              childAspectRatio: 0.85,
+              childAspectRatio: 0.9,
               mainAxisSpacing: 10,
-              crossAxisSpacing: 10,
+              crossAxisSpacing: 14,
               shrinkWrap: true,
-              padding: const EdgeInsets.symmetric(vertical: 10),
+              padding: const EdgeInsets.symmetric(vertical: 12),
               physics: const NeverScrollableScrollPhysics(),
               children: [
                 for (final s in isi)
                   InkWell(
                     onTap: () => Navigator.pop(c, s),
                     child: Container(
-                      decoration:
-                          BoxDecoration(color: _abu, borderRadius: BorderRadius.circular(18)),
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      decoration: BoxDecoration(
+                          color: const Color(0xFFF7F8FA), borderRadius: BorderRadius.circular(18)),
                       child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                        Text(s[0], style: const TextStyle(fontSize: 32)),
-                        const SizedBox(height: 6),
+                        Text(s[0], style: const TextStyle(fontSize: 34)),
+                        const SizedBox(height: 8),
                         Text(s[1],
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 12)),
+                            style: const TextStyle(fontSize: 12, color: Colors.grey)),
                       ]),
                     ),
                   ),
               ],
             );
+        const judul = TextStyle(fontSize: 20, fontWeight: FontWeight.w800);
         return SizedBox(
-          height: MediaQuery.of(c).size.height * 0.85,
-          child: ListView(padding: const EdgeInsets.all(16), children: [
-            Row(children: [
-              const Expanded(
-                  child: Text('Bagaimana perasaanmu?',
-                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800))),
+          height: MediaQuery.of(c).size.height * 0.92,
+          child: ListView(padding: const EdgeInsets.all(20), children: [
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(
+                child: Text.rich(TextSpan(style: judul, children: [
+                  const TextSpan(text: 'Bagaimana perasaan '),
+                  TextSpan(text: '$pasangan?', style: const TextStyle(color: _ungu)),
+                ])),
+              ),
               IconButton(
                   onPressed: () => Navigator.pop(c), icon: const Icon(Icons.close_rounded)),
             ]),
-            const Text('Status berlaku selama 24 jam'),
-            const SizedBox(height: 16),
+            const Text('Status berlaku selama 24 jam', style: TextStyle(color: Colors.grey)),
+            const SizedBox(height: 24),
             const Text('Hot', style: TextStyle(fontWeight: FontWeight.w700)),
             grid(_hot),
+            const SizedBox(height: 16),
             const Text('Interaksi', style: TextStyle(fontWeight: FontWeight.w700)),
             grid(_interaksi),
           ]),
@@ -367,106 +378,6 @@ class _MomenState extends State<MomenPage> {
               if (list.isEmpty) const Center(child: Text('Belum ada momen')),
               for (var i = 0; i < list.length; i++) entri(list, i),
             ]),
-    );
-  }
-}
-
-class BagikanPage extends StatefulWidget {
-  const BagikanPage({super.key});
-  @override
-  State<BagikanPage> createState() => _BagikanState();
-}
-
-class _BagikanState extends State<BagikanPage> {
-  bool berdua = false;
-  int bentuk = 0;
-  int pilih = 0;
-  List<String?> foto = [null, null];
-
-  void isi(String? f) {
-    if (f == null || !mounted) return;
-    setState(() {
-      foto[pilih] = f;
-      if (berdua) pilih = 1 - pilih;
-    });
-  }
-
-  Future<void> kamera() async {
-    final x = await ImagePicker()
-        .pickImage(source: ImageSource.camera, maxWidth: 1080, imageQuality: 75);
-    if (x == null) return;
-    final dir = await getApplicationDocumentsDirectory();
-    final tujuan = '${dir.path}/${DateTime.now().microsecondsSinceEpoch}.jpg';
-    await File(x.path).copy(tujuan);
-    isi(tujuan);
-  }
-
-  Widget mode(String teks, bool nilai) => ChoiceChip(
-      label: Text(teks),
-      selected: berdua == nilai,
-      onSelected: (_) => setState(() {
-            berdua = nilai;
-            pilih = 0;
-          }));
-
-  @override
-  Widget build(BuildContext context) {
-    final siap = foto[0] != null && (!berdua || foto[1] != null);
-    return Scaffold(
-      appBar: AppBar(title: const Text('Bagikan'), actions: [
-        TextButton(
-          onPressed: siap
-              ? () => Navigator.pop<Map<String, dynamic>>(context, {
-                    'j': 'Share Now',
-                    'f': berdua ? [foto[0], foto[1]] : [foto[0]],
-                    'l': bentuk,
-                    'w': DateTime.now().toIso8601String(),
-                  })
-              : null,
-          child: const Text('Pos'),
-        ),
-      ]),
-      body: SafeArea(
-        child: Column(children: [
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(32),
-                child: kolase(berdua ? foto : [foto[0]], bentuk,
-                    (i) => setState(() => pilih = i)),
-              ),
-            ),
-          ),
-          if (berdua) Text('Mengisi foto ${pilih + 1}'),
-          Wrap(spacing: 8, children: [mode('Sendiri', false), mode('Berdua', true)]),
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-              IconButton(
-                  onPressed: () async => isi(await ambilFoto()),
-                  icon: const Icon(Icons.image_outlined, size: 32)),
-              IconButton.filled(
-                  onPressed: kamera,
-                  iconSize: 40,
-                  icon: const Icon(Icons.camera_alt_outlined)),
-              const SizedBox(width: 48),
-            ]),
-          ),
-          if (berdua)
-            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              for (final (i, ikon) in [
-                (0, Icons.vertical_split_outlined),
-                (1, Icons.horizontal_split_outlined),
-                (2, Icons.picture_in_picture_outlined),
-              ])
-                IconButton(
-                    isSelected: bentuk == i,
-                    onPressed: () => setState(() => bentuk = i),
-                    icon: Icon(ikon)),
-            ]),
-        ]),
-      ),
     );
   }
 }
