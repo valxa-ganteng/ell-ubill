@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -38,11 +39,54 @@ void main() async {
       floatingActionButtonTheme: const FloatingActionButtonThemeData(
           backgroundColor: Color(0xFF333333), foregroundColor: Colors.white),
     ),
-    home: const Home(),
+    home: const Gerbang(),
   ));
 }
 
 const abu = Color(0xFFF6F6F6);
+
+/// Halaman masuk. Kalau sudah login Google, langsung ke aplikasi.
+class Gerbang extends StatelessWidget {
+  const Gerbang({super.key});
+
+  Future<void> masuk(BuildContext context) async {
+    final pesan = ScaffoldMessenger.of(context);
+    try {
+      await FirebaseAuth.instance.signInWithProvider(GoogleAuthProvider());
+    } catch (e) {
+      pesan.showSnackBar(SnackBar(content: Text('Gagal masuk: $e')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Kalau Firebase gagal dimulai, aplikasi tetap bisa dipakai.
+    if (Firebase.apps.isEmpty) return const Home();
+    return StreamBuilder<User?>(
+      stream: FirebaseAuth.instance.authStateChanges(),
+      builder: (context, s) {
+        if (s.connectionState == ConnectionState.waiting) {
+          return const Scaffold(body: Center(child: CircularProgressIndicator()));
+        }
+        if (s.data != null) return const Home();
+        return Scaffold(
+          body: Center(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Icon(Icons.favorite_rounded, size: 56),
+              const SizedBox(height: 12),
+              const Text('Ell & Ubill', style: TextStyle(fontSize: 24)),
+              const SizedBox(height: 24),
+              FilledButton(
+                onPressed: () => masuk(context),
+                child: const Text('Masuk dengan Google'),
+              ),
+            ]),
+          ),
+        );
+      },
+    );
+  }
+}
 
 /// Membaca string JSON menjadi Map. Kosong, null, rusak, atau bukan Map
 /// menghasilkan Map kosong supaya aplikasi tidak crash.
