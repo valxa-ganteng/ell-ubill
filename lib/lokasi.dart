@@ -10,6 +10,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'lapisan.dart';
+import 'tempat.dart';
 
 const _abu = Color(0xFFF6F6F8);
 const _hitam = Color(0xFF111827);
@@ -337,7 +338,8 @@ class _LokasiState extends State<LokasiPage>
     if (pos == null) return null;
     final t = LatLng(pos!.latitude, pos!.longitude);
     for (final x in tempat) {
-      if (x['lat'] != null && jarak(LatLng(x['lat'], x['lng']), t) < 100) {
+      if (x['lat'] != null &&
+          jarak(LatLng(x['lat'], x['lng']), t) <= ((x['r'] ?? 100) as num)) {
         return x;
       }
     }
@@ -573,8 +575,8 @@ class _LokasiState extends State<LokasiPage>
           Text('Durasi: ${d ~/ 60} jam ${d % 60} menit'),
           const SizedBox(height: 24),
           const Text('Target tidur pasangan', style: TextStyle(fontSize: 18)),
-          menu('🛏️', '--', 'Waktu tidur', segera),
-          menu('☀️', '--', 'Waktu bangun', segera),
+          menu('🛏', '--', 'Waktu tidur', segera),
+          menu('☀', '--', 'Waktu bangun', segera),
           const SizedBox(height: 24),
           const Text('Beri Tahu Saya', style: TextStyle(fontSize: 18)),
           saklar('ingatTidur', 'Waktunya tidur', 'Ingatkan aku', set),
@@ -583,42 +585,31 @@ class _LokasiState extends State<LokasiPage>
         ];
       });
 
-  Future<String?> tanyaNama(String awal) {
-    var teks = awal;
-    return showDialog<String>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Nama tempat'),
-        content: TextFormField(
-            initialValue: awal,
-            autofocus: true,
-            decoration:
-                const InputDecoration(hintText: 'Rumah, Sekolah, Kantor'),
-            onChanged: (v) => teks = v),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(c), child: const Text('Batal')),
-          FilledButton(
-              onPressed: () => Navigator.pop(c, teks.trim()),
-              child: const Text('Simpan')),
-        ],
+  Future<void> bukaTempat(StateSetter set, [int? i]) async {
+    final titik = pos != null
+        ? LatLng(pos!.latitude, pos!.longitude)
+        : kamera.value.target;
+    final hasil = await Navigator.push<Map<String, dynamic>>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => TambahTempatPage(
+          lama: i == null ? null : tempat[i],
+          posisi: titik,
+          alamat: pos != null ? alamat : '',
+          pasangan: nama,
+        ),
       ),
     );
-  }
-
-  Future<void> tambahTempat(StateSetter set) async {
-    final hasil = await tanyaNama('');
-    if (hasil == null || hasil.isEmpty || !mounted) return;
-    set(() => data['tempat'] = [
-          ...tempat,
-          {
-            'n': hasil,
-            'on': true,
-            if (pos != null) 'lat': pos!.latitude,
-            if (pos != null) 'lng': pos!.longitude,
-            if (pos != null) 'a': alamat,
-          }
-        ]);
+    if (hasil == null || !mounted) return;
+    final list = tempat;
+    if (hasil['hapus'] == true) {
+      if (i != null) list.removeAt(i);
+    } else if (i == null) {
+      list.add(hasil);
+    } else {
+      list[i] = hasil;
+    }
+    set(() => data['tempat'] = list);
     simpan();
   }
 
@@ -626,11 +617,11 @@ class _LokasiState extends State<LokasiPage>
         final list = tempat;
         return [
           const Text(
-              'Tempat yang ditambahkan memakai posisimu sekarang. Tekan lama untuk menghapus.',
+              'Tetapkan tempat favorit seperti Rumah, Kantor, atau Sekolah untuk mendapatkan notifikasi ketika lokasi pasangan Anda berubah.',
               textAlign: TextAlign.center),
           const SizedBox(height: 16),
           OutlinedButton.icon(
-              onPressed: () => tambahTempat(set),
+              onPressed: () => bukaTempat(set),
               icon: const Icon(Icons.add_rounded, color: ungu),
               label: const Text('Tambahkan tempat baru',
                   style: TextStyle(color: ungu))),
@@ -639,7 +630,8 @@ class _LokasiState extends State<LokasiPage>
               elevation: 0,
               color: _abu,
               child: ListTile(
-                leading: const Text('🏠', style: TextStyle(fontSize: 26)),
+                leading: Text(emojiTempat(list[i]),
+                    style: const TextStyle(fontSize: 26)),
                 title: Text(list[i]['n'] as String),
                 subtitle: const Text('Ditambahkan oleh saya'),
                 trailing: IconButton(
@@ -655,11 +647,7 @@ class _LokasiState extends State<LokasiPage>
                     simpan();
                   },
                 ),
-                onLongPress: () {
-                  list.removeAt(i);
-                  set(() => data['tempat'] = list);
-                  simpan();
-                },
+                onTap: () => bukaTempat(set, i),
               ),
             ),
         ];
@@ -668,7 +656,7 @@ class _LokasiState extends State<LokasiPage>
   void kustom() => halaman(
       'Perlindungan Langsung',
       (set) => [
-            menu('🛡️', 'Izin lokasi', 'GPS, izin aplikasi, bagikan lokasi',
+            menu('🛡', 'Izin lokasi', 'GPS, izin aplikasi, bagikan lokasi',
                 bukaIzin),
             menu('🚗', 'Peringatan kecepatan',
                 'Batas ${angka('cepat', 100).round()} km/h', kecepatan),
@@ -872,7 +860,7 @@ class _LokasiState extends State<LokasiPage>
         ),
       );
 
-  Widget kartuTempat(Map<String, dynamic> t) => GestureDetector(
+  Widget kartuTempat(Map<String, dynamic> t, int i) => GestureDetector(
         onTap: () {
           if (t['lat'] != null) bukaPeta(t['lat'], t['lng']);
         },
@@ -882,7 +870,7 @@ class _LokasiState extends State<LokasiPage>
           decoration: BoxDecoration(
               color: _abu, borderRadius: BorderRadius.circular(16)),
           child: Row(children: [
-            emoji('🏠'),
+            emoji(emojiTempat(t)),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -897,17 +885,7 @@ class _LokasiState extends State<LokasiPage>
                         style: const TextStyle(fontSize: 11)),
                   ]),
             ),
-            tombol(Icons.edit_outlined, () async {
-              final baru = await tanyaNama(t['n']);
-              if (baru == null || baru.isEmpty || !mounted) return;
-              final list = tempat;
-              final i = list.indexWhere(
-                  (x) => x['n'] == t['n'] && x['lat'] == t['lat']);
-              if (i < 0) return;
-              list[i]['n'] = baru;
-              setState(() => data['tempat'] = list);
-              simpan();
-            }),
+            tombol(Icons.edit_outlined, () => bukaTempat(setState, i)),
           ]),
         ),
       );
@@ -1062,7 +1040,7 @@ class _LokasiState extends State<LokasiPage>
                               style: const TextStyle(
                                   fontSize: 12, color: Color(0xFF4B5563)))),
                       const SizedBox(width: 10),
-                      tombol(Icons.add_rounded, () => tambahTempat(setState)),
+                      tombol(Icons.add_rounded, () => bukaTempat(setState)),
                     ]),
                   ),
                 ),
@@ -1142,7 +1120,7 @@ class _LokasiState extends State<LokasiPage>
               children: [
                 kotak(const Color(0xFFFEF9C3), '🔎', 'Tampilan Jalan',
                     tampilanJalan),
-                kotak(const Color(0xFFEDE9FE), '🗺️', 'Sejarah sepanjang hari',
+                kotak(const Color(0xFFEDE9FE), '🗺', 'Sejarah sepanjang hari',
                     () {
                   setState(() => hari = DateTime.now());
                   pesan('Riwayat hari ini ada di bawah');
@@ -1152,7 +1130,7 @@ class _LokasiState extends State<LokasiPage>
               ],
             ),
             const SizedBox(height: 16),
-            for (final t in list) kartuTempat(t),
+            for (var i = 0; i < list.length; i++) kartuTempat(list[i], i),
             Row(children: [
               const Expanded(
                 child: Text('Riwayat Lokasi',
@@ -1192,6 +1170,7 @@ class _LokasiState extends State<LokasiPage>
     final atas = MediaQuery.of(context).padding.top;
     final titik =
         pos == null ? null : LatLng(pos!.latitude, pos!.longitude);
+    final daftar = tempat;
 
     return Scaffold(
       body: LayoutBuilder(builder: (_, ukuran) {
@@ -1216,6 +1195,17 @@ class _LokasiState extends State<LokasiPage>
               onMapCreated: (c) => map = c,
               onCameraMove: (k) => kamera.value = k,
               circles: {
+                for (var i = 0; i < daftar.length; i++)
+                  if (daftar[i]['lat'] != null)
+                    Circle(
+                      circleId: CircleId('t$i'),
+                      center: LatLng((daftar[i]['lat'] as num).toDouble(),
+                          (daftar[i]['lng'] as num).toDouble()),
+                      radius: ((daftar[i]['r'] ?? 100) as num).toDouble(),
+                      fillColor: const Color(0x1A8B6CF6),
+                      strokeColor: ungu,
+                      strokeWidth: 1,
+                    ),
                 if (titik != null)
                   Circle(
                     circleId: const CircleId('aku'),
