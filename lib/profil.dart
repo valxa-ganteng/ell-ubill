@@ -4,6 +4,34 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'ikon.dart';
 import 'lapisan.dart' hide ungu;
 
+/// Membaca string JSON menjadi Map. Kalau kosong, null, rusak, atau bukan Map,
+/// hasilnya Map kosong supaya aplikasi tidak crash.
+Map<String, dynamic> _decodeMap(String? raw) {
+  if (raw == null || raw.isEmpty) return {};
+  try {
+    final v = jsonDecode(raw);
+    return v is Map ? Map<String, dynamic>.from(v) : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+/// Membaca string JSON menjadi List of Map. Elemen yang bukan Map dilewati.
+/// Kalau kosong, null, rusak, atau bukan List, hasilnya list kosong.
+List<Map<String, dynamic>> _decodeListMap(String? raw) {
+  if (raw == null || raw.isEmpty) return [];
+  try {
+    final v = jsonDecode(raw);
+    if (v is! List) return [];
+    return v
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+  } catch (_) {
+    return [];
+  }
+}
+
 class ProfilPage extends StatefulWidget {
   const ProfilPage({super.key});
 
@@ -15,7 +43,7 @@ class _ProfilPageState extends State<ProfilPage> {
   SharedPreferences? prefs;
   DateTime jadian = DateTime(2025, 12, 20);
   Map<String, dynamic> profil = {};
-  List> penting = [];
+  List<Map<String, dynamic>> penting = [];
   int missu = 0;
   int petXp = 0;
   int ceritaCount = 0;
@@ -29,22 +57,26 @@ class _ProfilPageState extends State<ProfilPage> {
   Future<void> _muat() async {
     final p = await SharedPreferences.getInstance();
     if (!mounted) return;
-    final momenRaw = p.getString('momen') ?? '{}';
-    final momen = Map<String, dynamic>.from(jsonDecode(momenRaw));
-    final daftarMomen = momen['daftar'] as List? ?? [];
+
+    // Semua parsing dilakukan sebelum setState, supaya data rusak tidak
+    // membuat setState berhenti di tengah jalan.
+    final momen = _decodeMap(p.getString('momen'));
+    final daftar = momen['daftar'];
+    final jumlahCerita = daftar is List ? daftar.length : 0;
+
+    final jadianBaru =
+        DateTime.tryParse(p.getString('jadian') ?? '') ?? jadian;
+    final profilBaru = _decodeMap(p.getString('profil'));
+    final pentingBaru = _decodeListMap(p.getString('penting'));
 
     setState(() {
       prefs = p;
-      jadian = DateTime.tryParse(p.getString('jadian') ?? '') ?? jadian;
-      profil = Map<String, dynamic>.from(jsonDecode(p.getString('profil') ?? '{}'));
-      penting = List>.from(
-  (jsonDecode(p.getString('penting') ?? '[]') as List)
-      .map((e) => Map<String, dynamic>.from(e)),
-);
-
+      jadian = jadianBaru;
+      profil = profilBaru;
+      penting = pentingBaru;
       missu = p.getInt('missu') ?? 0;
       petXp = p.getInt('pet_xp') ?? 0;
-      ceritaCount = daftarMomen.length;
+      ceritaCount = jumlahCerita;
     });
   }
 
@@ -318,10 +350,10 @@ class _ProfilPageState extends State<ProfilPage> {
 
   @override
   Widget build(BuildContext context) {
-    final timeline = >[
+    final timeline = <Map<String, dynamic>>[
       {'judul': 'Mulai bersama', 'tanggal': jadian, 'ikon': Icons.favorite_rounded, 'warna': const Color(0xFFFF6FB0)},
-      ...penting.map((e) => {
-            'judul': e['n'] ?? 'Tanggal penting',
+      ...penting.map((e) => <String, dynamic>{
+            'judul': (e['n'] ?? 'Tanggal penting').toString(),
             'tanggal': DateTime.tryParse((e['t'] ?? '').toString()) ?? DateTime.now(),
             'ikon': Icons.event_rounded,
             'warna': ungu,
