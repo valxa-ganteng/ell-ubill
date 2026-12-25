@@ -67,8 +67,10 @@ jobs:
         run: |
           if [ -z "$GOOGLE_SERVICES_JSON" ]; then echo "Secret GOOGLE_SERVICES_JSON belum ada"; exit 1; fi
           echo "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
-          sed -i '/id("org.jetbrains.kotlin.android")/a\    id("com.google.gms.google-services") version "4.4.2" apply false' android/settings.gradle.kts
-          sed -i '/id("kotlin-android")/a\    id("com.google.gms.google-services")' android/app/build.gradle.kts
+          sed -i '/id("com.android.application")/a\    id("com.google.gms.google-services") version "4.4.4" apply false' android/settings.gradle.kts
+          sed -i '/id("com.android.application")/a\    id("com.google.gms.google-services")' android/app/build.gradle.kts
+          grep -q "com.google.gms.google-services" android/settings.gradle.kts || { echo "Plugin Google gagal dipasang di settings.gradle.kts"; exit 1; }
+          grep -q "com.google.gms.google-services" android/app/build.gradle.kts || { echo "Plugin Google gagal dipasang di app/build.gradle.kts"; exit 1; }
       - run: flutter pub get
       - name: Bangun APK
         shell: bash
