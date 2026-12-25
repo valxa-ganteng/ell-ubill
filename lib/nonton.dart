@@ -626,7 +626,8 @@ class _NontonPageState extends State<NontonPage> {
       pageBuilder: (c, _, __) => Align(
         alignment: Alignment.topCenter,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 64, 16, 0),
+          padding: EdgeInsets.fromLTRB(
+              16, MediaQuery.paddingOf(c).top + 40, 16, 0),
           child: Material(
             color: _panel,
             shape: _bentuk(16),
@@ -1718,9 +1719,9 @@ class _PemilihPlatformState extends State<PemilihPlatformPage> {
         .toList();
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
-      child: Material(
-        color: _surface,
-        child: Stack(children: [
+      child: Scaffold(
+        backgroundColor: _surface,
+        body: Stack(children: [
           _latarRay(rayAktif),
           SafeArea(
             child: Column(children: [
@@ -2164,9 +2165,9 @@ class _PlatformPageState extends State<_PlatformPage> {
     final youtube = p.id == 'youtube';
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
-      child: Material(
-        color: _surface,
-        child: Stack(children: [
+      child: Scaffold(
+        backgroundColor: _surface,
+        body: Stack(children: [
           _latarRay(widget.rayAktif),
           SafeArea(
             child: Column(children: [
@@ -3342,9 +3343,10 @@ class _RuangNontonState extends State<RuangNontonPage> {
   Widget build(BuildContext context) {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
-      child: Material(
-        color: _surface,
-        child: Stack(children: [
+      child: Scaffold(
+        backgroundColor: _surface,
+        resizeToAvoidBottomInset: false,
+        body: Stack(children: [
           Column(children: [
             _kepala(),
             _pemutar(),
@@ -4049,9 +4051,9 @@ class _PengaturanNontonState extends State<PengaturanNontonPage> {
   Widget build(BuildContext context) {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
-      child: Material(
-        color: _surface,
-        child: Stack(children: [
+      child: Scaffold(
+        backgroundColor: _surface,
+        body: Stack(children: [
           _latarRay(_rayAktif),
           Column(children: [
             _kepalaPengaturanProfil(
@@ -4901,9 +4903,9 @@ class _ProfilNontonState extends State<ProfilNontonPage> {
   Widget build(BuildContext context) {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
-      child: Material(
-        color: _surface,
-        child: Stack(children: [
+      child: Scaffold(
+        backgroundColor: _surface,
+        body: Stack(children: [
           _latarRay(rayAktif),
           Column(children: [
             _kepalaPengaturanProfil(
