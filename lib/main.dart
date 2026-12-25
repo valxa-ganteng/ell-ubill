@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'beranda.dart';
 import 'lokasi.dart';
 import 'main_game.dart';
 import 'momen.dart';
@@ -112,13 +113,6 @@ class _HomeState extends State<Home> {
     prefs?.setString('jadian', jadian.toIso8601String());
   }
 
-  int get hari {
-    final n = DateTime.now();
-    return DateTime.utc(n.year, n.month, n.day)
-        .difference(DateTime.utc(jadian.year, jadian.month, jadian.day))
-        .inDays;
-  }
-
   Future<void> pilihTanggal() async {
     final d = await showDatePicker(
         context: context, initialDate: jadian, firstDate: DateTime(2000), lastDate: DateTime.now());
@@ -131,9 +125,7 @@ class _HomeState extends State<Home> {
   }
 
   void lokasi() => ke(const LokasiPage());
-
   void momen() => ke(const MomenPage());
-
   void main_() => ke(const PetPage());
 
   void kangen() {
@@ -167,46 +159,22 @@ class _HomeState extends State<Home> {
     return '${semua.first.key}: ${teksSisa(semua.first.value)}';
   }
 
-  Widget pil(IconData ikon, String teks, VoidCallback aksi) => ActionChip(
-        avatar: Icon(ikon, size: 18),
-        label: Text(teks),
-        backgroundColor: abu,
-        side: BorderSide.none,
-        shape: const StadiumBorder(),
-        onPressed: aksi,
-      );
-
-  Widget kita() => Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(children: [
-          TextButton(
-            onPressed: pilihTanggal,
-            child: Column(children: [
-              const Text('Bersama selama'),
-              Text('$hari hari', style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w800)),
-              Text('Sejak ${jadian.day}/${jadian.month}/${jadian.year}'),
-            ]),
-          ),
-          const SizedBox(height: 8),
-          Wrap(alignment: WrapAlignment.center, spacing: 8, children: [
-            pil(Icons.volunteer_activism_outlined, 'Kangen $missu', kangen),
-            pil(Icons.add_reaction_outlined, mood, momen),
-            pil(Icons.event_outlined, terdekat, () => ke(const TanggalPage())),
-          ]),
-          const SizedBox(height: 8),
-          Expanded(child: peta('Peta segera hadir')),
-          const SizedBox(height: 12),
-          Row(children: [
-            tombol(Icons.location_on_outlined, 'Lokasi', lokasi),
-            tombol(Icons.photo_library_outlined, 'Momen', momen),
-            tombol(Icons.sports_esports_outlined, 'Main', main_),
-          ]),
-        ]),
+  Widget kita() => BerandaPage(
+        jadian: jadian,
+        missu: missu,
+        mood: mood,
+        terdekat: terdekat,
+        onTanggal: pilihTanggal,
+        onKangen: kangen,
+        onPenting: () => ke(const TanggalPage()),
+        onLokasi: lokasi,
+        onMomen: momen,
+        onMain: main_,
       );
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Ell & Ubill')),
+        appBar: tab == 0 ? null : AppBar(title: const Text('Ell & Ubill')),
         body: prefs == null
             ? const Center(child: CircularProgressIndicator())
             : [
