@@ -1,22 +1,31 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
+import 'dart:math' as math;
 import 'package:battery_plus/battery_plus.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:latlong2/latlong.dart' hide Path;
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'lapisan.dart';
 
 const _abu = Color(0xFFF6F6F8);
+const _hitam = Color(0xFF111827);
 const _bulan = [
   'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
   'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'
 ];
+const _gayaPeta = '''
+[
+ {"featureType":"landscape","elementType":"geometry","stylers":[{"color":"#f4f5f7"}]},
+ {"featureType":"landscape.man_made","elementType":"geometry.stroke","stylers":[{"color":"#d5dbe3"}]},
+ {"featureType":"road","elementType":"geometry","stylers":[{"color":"#c6d1de"}]},
+ {"featureType":"road","elementType":"labels.text.fill","stylers":[{"color":"#5b6b80"}]},
+ {"featureType":"water","elementType":"geometry","stylers":[{"color":"#9fdcf0"}]}
+]
+''';
 
 class LokasiPage extends StatefulWidget {
   const LokasiPage({super.key});
@@ -24,26 +33,35 @@ class LokasiPage extends StatefulWidget {
   State<LokasiPage> createState() => _LokasiState();
 }
 
-class _LokasiState extends State<LokasiPage> with WidgetsBindingObserver {
+class _LokasiState extends State<LokasiPage>
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   Map<String, dynamic> data = {};
   Map<String, dynamic> profil = {};
   SharedPreferences? prefs;
 
-  final peta = MapController();
-  bool petaSiap = false;
+  GoogleMapController? map;
+  final kamera = ValueNotifier<CameraPosition>(
+      const CameraPosition(target: LatLng(-6.9175, 107.6191), zoom: 12));
+  final tinggi = ValueNotifier<double>(0.45);
+  late final AnimationController denyut = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 1800))
+    ..repeat();
+
+  bool ikut = true;
   bool satelit = false;
+  bool tampilKecepatan = true;
+  bool tampilStatus = true;
   bool bagi = false;
   Position? pos;
   LatLng? titikAlamat;
   String alamat = 'Mencari alamat...';
-  String cuaca = 'Cuaca';
+  String cuaca = 'Lihat cuaca';
   int? baterai;
   bool mengisi = false;
   bool online = true;
   String sinyal = '--';
   DateTime? diperbarui;
   DateTime hari = DateTime.now();
-  double tinggi = 0.45;
   int hitung = 0;
   StreamSubscription<Position>? aliran;
   StreamSubscription<BatteryState>? aliranBaterai;
@@ -64,6 +82,9 @@ class _LokasiState extends State<LokasiPage> with WidgetsBindingObserver {
     aliranBaterai?.cancel();
     aliranSinyal?.cancel();
     detak?.cancel();
+    denyut.dispose();
+    kamera.dispose();
+    tinggi.dispose();
     super.dispose();
   }
 
@@ -78,6 +99,7 @@ class _LokasiState extends State<LokasiPage> with WidgetsBindingObserver {
   Future<void> muat() async {
     final p = await SharedPreferences.getInstance();
     if (!mounted) return;
+    final lat = p.getDouble('lat'), lng = p.getDouble('lng');
     setState(() {
       prefs = p;
       data = Map<String, dynamic>.from(
@@ -85,7 +107,12 @@ class _LokasiState extends State<LokasiPage> with WidgetsBindingObserver {
       profil = Map<String, dynamic>.from(
           jsonDecode(p.getString('profil') ?? '{}'));
       satelit = p.getBool('satelit') ?? false;
+      tampilKecepatan = p.getBool('tampilKecepatan') ?? true;
+      tampilStatus = p.getBool('tampilStatus') ?? true;
       bagi = p.getBool('bagiLokasi') ?? false;
+      if (lat != null && lng != null) {
+        kamera.value = CameraPosition(target: LatLng(lat, lng), zoom: 16.5);
+      }
     });
     aliranBaterai =
         Battery().onBatteryStateChanged.listen((_) => cekHp(), onError: (_) {});
@@ -155,7 +182,7 @@ class _LokasiState extends State<LokasiPage> with WidgetsBindingObserver {
         berhenti('GPS mati. Tekan di sini.');
         return;
       }
-      var izin = await Geolocator.checkPermission();
+      final izin = await Geolocator.checkPermission();
       if (izin == LocationPermission.denied ||
           izin == LocationPermission.deniedForever) {
         berhenti('Izin lokasi belum diberikan. Tekan di sini.');
@@ -177,13 +204,34 @@ class _LokasiState extends State<LokasiPage> with WidgetsBindingObserver {
     final pertama = pos == null;
     setState(() => pos = p);
     final t = LatLng(p.latitude, p.longitude);
-    if (pertama && petaSiap) peta.move(t, 16.5);
+    prefs?.setDouble('lat', p.latitude);
+    prefs?.setDouble('lng', p.longitude);
+    if (ikut) {
+      map?.animateCamera(CameraUpdate.newLatLngZoom(
+          t, pertama ? 16.5 : kamera.value.zoom));
+    }
     if (titikAlamat == null || jarak(titikAlamat!, t) > 30) {
       titikAlamat = t;
       cariAlamat(t);
       cariCuaca(t);
     }
     catat(p);
+  }
+
+  void keSaya() {
+    ikut = true;
+    if (pos != null) {
+      map?.animateCamera(CameraUpdate.newLatLngZoom(
+          LatLng(pos!.latitude, pos!.longitude), 16.5));
+    } else {
+      mulai();
+    }
+  }
+
+  void segarkan() {
+    titikAlamat = null;
+    cekHp();
+    mulai();
   }
 
   double jarak(LatLng a, LatLng b) => Geolocator.distanceBetween(
@@ -297,7 +345,7 @@ class _LokasiState extends State<LokasiPage> with WidgetsBindingObserver {
   }
 
   String lama(int menit) => menit < 60
-      ? '${menit}m'
+      ? '${menit}min'
       : menit < 1440
           ? '${menit ~/ 60}j'
           : '${menit ~/ 1440}d';
@@ -344,6 +392,29 @@ class _LokasiState extends State<LokasiPage> with WidgetsBindingObserver {
         'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${pos!.latitude},${pos!.longitude}');
   }
 
+  void lapisan() {
+    panelLapisan(
+      context,
+      satelit: satelit,
+      onSatelit: (v) {
+        setState(() => satelit = v);
+        prefs?.setBool('satelit', v);
+      },
+      kecepatan: tampilKecepatan,
+      onKecepatan: (v) {
+        setState(() => tampilKecepatan = v);
+        prefs?.setBool('tampilKecepatan', v);
+      },
+      status: tampilStatus,
+      onStatus: (v) {
+        setState(() => tampilStatus = v);
+        prefs?.setBool('tampilStatus', v);
+      },
+    );
+  }
+
+  // ---------- HALAMAN PENGATURAN ----------
+
   Future<void> halaman(
       String judul, List<Widget> Function(StateSetter) isi) async {
     await Navigator.push(
@@ -351,7 +422,7 @@ class _LokasiState extends State<LokasiPage> with WidgetsBindingObserver {
         MaterialPageRoute(
             builder: (_) => StatefulBuilder(
                 builder: (c, set) => Scaffold(
-                      appBar: AppBar(title: Text(judul)),
+                      appBar: AppBar(title: Text(judul), centerTitle: true),
                       body: ListView(
                           padding: const EdgeInsets.all(16),
                           children: isi(set)),
@@ -374,13 +445,14 @@ class _LokasiState extends State<LokasiPage> with WidgetsBindingObserver {
         ),
       );
 
-  Widget menu(IconData ikon, String judul, String isi, VoidCallback aksi) =>
-      Card(
+  Widget menu(String ikon, String judul, String isi, VoidCallback aksi) => Card(
         elevation: 0,
         color: _abu,
         child: ListTile(
-          leading: Icon(ikon, color: ungu),
-          title: Text(judul),
+          leading: Text(ikon, style: const TextStyle(fontSize: 26)),
+          title: Text(judul,
+              style:
+                  const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
           subtitle: Text(isi),
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: aksi,
@@ -390,8 +462,8 @@ class _LokasiState extends State<LokasiPage> with WidgetsBindingObserver {
   Widget besar(String nilai, String satuan) =>
       Column(mainAxisSize: MainAxisSize.min, children: [
         Text(nilai,
-            style: const TextStyle(fontSize: 56, fontWeight: FontWeight.w800)),
-        Text(satuan, style: const TextStyle(fontSize: 18)),
+            style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w800)),
+        Text(satuan, style: const TextStyle(fontSize: 16)),
       ]);
 
   void kecepatan() => halaman('Peringatan kecepatan', (set) {
@@ -424,7 +496,7 @@ class _LokasiState extends State<LokasiPage> with WidgetsBindingObserver {
         ];
       });
 
-  void terdekat() => halaman('Peringatan terdekat', (set) {
+  void terdekat() => halaman('Terdekat Peringatan', (set) {
         final v = angka('dekat', 300);
         return [
           Text(
@@ -446,8 +518,7 @@ class _LokasiState extends State<LokasiPage> with WidgetsBindingObserver {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [Text('300'), Text('1000')]),
           const SizedBox(height: 16),
-          saklar('dekatOn', 'Pengingat terdekat', 'Aktif setelah tersambung',
-              set),
+          saklar('dekatOn', 'Notifikasi Push', 'Aktif setelah tersambung', set),
         ];
       });
 
@@ -475,19 +546,19 @@ class _LokasiState extends State<LokasiPage> with WidgetsBindingObserver {
             Text(judul),
             Text(jam(m),
                 style:
-                    const TextStyle(fontSize: 32, fontWeight: FontWeight.w800)),
+                    const TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
           ]),
         ),
       ),
     );
   }
 
-  void tidur() => halaman('Pengaturan tidur', (set) {
+  void tidur() => halaman('Laporan tidur', (set) {
         final a = (data['tidur'] ?? 1380) as int;
         final b = (data['bangun'] ?? 420) as int;
         final d = (b - a + 1440) % 1440;
         return [
-          const Icon(Icons.bedtime_rounded, size: 72, color: ungu),
+          const Center(child: Text('🌙', style: TextStyle(fontSize: 64))),
           const SizedBox(height: 24),
           const Text('Tujuan tidur saya', style: TextStyle(fontSize: 18)),
           Card(
@@ -502,13 +573,13 @@ class _LokasiState extends State<LokasiPage> with WidgetsBindingObserver {
           Text('Durasi: ${d ~/ 60} jam ${d % 60} menit'),
           const SizedBox(height: 24),
           const Text('Target tidur pasangan', style: TextStyle(fontSize: 18)),
-          menu(Icons.bed_outlined, '--', 'Waktu tidur', segera),
-          menu(Icons.wb_sunny_outlined, '--', 'Waktu bangun', segera),
+          menu('🛏️', '--', 'Waktu tidur', segera),
+          menu('☀️', '--', 'Waktu bangun', segera),
           const SizedBox(height: 24),
           const Text('Beri Tahu Saya', style: TextStyle(fontSize: 18)),
           saklar('ingatTidur', 'Waktunya tidur', 'Ingatkan aku', set),
-          saklar('laporTidur', 'Laporan tidur', 'Saat laporan pasangan siap',
-              set),
+          saklar('laporTidur', 'Laporan tidur',
+              'Saat laporan tidur pasanganmu siap', set),
         ];
       });
 
@@ -537,7 +608,7 @@ class _LokasiState extends State<LokasiPage> with WidgetsBindingObserver {
 
   Future<void> tambahTempat(StateSetter set) async {
     final hasil = await tanyaNama('');
-    if (hasil == null || hasil.isEmpty) return;
+    if (hasil == null || hasil.isEmpty || !mounted) return;
     set(() => data['tempat'] = [
           ...tempat,
           {
@@ -555,12 +626,14 @@ class _LokasiState extends State<LokasiPage> with WidgetsBindingObserver {
         final list = tempat;
         return [
           const Text(
-              'Tempat yang ditambahkan memakai posisimu sekarang. Tekan lama untuk menghapus.'),
+              'Tempat yang ditambahkan memakai posisimu sekarang. Tekan lama untuk menghapus.',
+              textAlign: TextAlign.center),
           const SizedBox(height: 16),
           OutlinedButton.icon(
               onPressed: () => tambahTempat(set),
-              icon: const Icon(Icons.add_circle_outline_rounded),
-              label: const Text('Tambahkan tempat baru')),
+              icon: const Icon(Icons.add_rounded, color: ungu),
+              label: const Text('Tambahkan tempat baru',
+                  style: TextStyle(color: ungu))),
           for (var i = 0; i < list.length; i++)
             Card(
               elevation: 0,
@@ -568,12 +641,14 @@ class _LokasiState extends State<LokasiPage> with WidgetsBindingObserver {
               child: ListTile(
                 leading: const Text('🏠', style: TextStyle(fontSize: 26)),
                 title: Text(list[i]['n'] as String),
+                subtitle: const Text('Ditambahkan oleh saya'),
                 trailing: IconButton(
+                  style: IconButton.styleFrom(backgroundColor: ungu),
                   icon: Icon(
                       list[i]['on'] == true
-                          ? Icons.notifications_active_rounded
-                          : Icons.notifications_off_outlined,
-                      color: ungu),
+                          ? Icons.notifications_rounded
+                          : Icons.notifications_off_rounded,
+                      color: Colors.white),
                   onPressed: () {
                     list[i]['on'] = list[i]['on'] != true;
                     set(() => data['tempat'] = list);
@@ -591,98 +666,211 @@ class _LokasiState extends State<LokasiPage> with WidgetsBindingObserver {
       });
 
   void kustom() => halaman(
-      'Perlindungan',
+      'Perlindungan Langsung',
       (set) => [
-            menu(Icons.verified_user_rounded, 'Izin lokasi',
-                'GPS, izin aplikasi, bagikan lokasi', bukaIzin),
-            menu(Icons.speed_rounded, 'Peringatan kecepatan',
+            menu('🛡️', 'Izin lokasi', 'GPS, izin aplikasi, bagikan lokasi',
+                bukaIzin),
+            menu('🚗', 'Peringatan kecepatan',
                 'Batas ${angka('cepat', 100).round()} km/h', kecepatan),
-            menu(Icons.home_rounded, 'Peringatan Lokasi',
-                'Tiba atau meninggalkan tempat', peringatanTempat),
-            menu(Icons.favorite_rounded, 'Peringatan Sekitar',
+            menu('🏠', 'Peringatan Lokasi', 'Tiba atau meninggalkan tempat',
+                peringatanTempat),
+            menu('💕', 'Peringatan Sekitar',
                 'Jarak ${angka('dekat', 300).round()} meter', terdekat),
-            menu(Icons.bedtime_rounded, 'Peringatan Tidur',
-                'Tidur, bangun, begadang', tidur),
+            menu('😴', 'Peringatan Tidur', 'Tidur, bangun, begadang', tidur),
             saklar('batOn', 'Peringatan Baterai Lemah', 'Di bawah 20%', set),
           ]);
 
-  BoxDecoration get bayang => BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          boxShadow: const [
-            BoxShadow(color: Color(0x22000000), blurRadius: 10)
-          ]);
+  // ---------- BAGIAN TAMPILAN ----------
 
-  Widget tombol(IconData ikon, VoidCallback aksi) => GestureDetector(
-        onTap: aksi,
-        child: Container(
-          width: 48,
-          height: 48,
-          decoration: bayang.copyWith(borderRadius: BorderRadius.circular(24)),
-          child: Icon(ikon, color: Colors.black87),
-        ),
-      );
-
-  Widget bulat(Widget ikon, String judul, String isi, VoidCallback aksi) =>
-      Expanded(
+  Widget tombol(IconData ikon, VoidCallback aksi) => Material(
+        color: Colors.white,
+        shape: const CircleBorder(),
+        elevation: 3,
+        shadowColor: Colors.black38,
         child: InkWell(
+          customBorder: const CircleBorder(),
           onTap: aksi,
-          child: Column(children: [
-            CircleAvatar(
-                radius: 26, backgroundColor: Colors.white, child: ikon),
-            const SizedBox(height: 6),
-            Text(judul,
-                style: const TextStyle(
-                    fontSize: 12, fontWeight: FontWeight.w700)),
-            Text(isi,
-                style: const TextStyle(fontSize: 12, color: Colors.black54)),
-          ]),
+          child: SizedBox(
+              width: 46,
+              height: 46,
+              child: Icon(ikon, color: _hitam, size: 23)),
         ),
       );
 
-  Widget kotak(Color latar, Color warna, IconData ikon, String judul,
-          VoidCallback aksi) =>
+  ImageProvider? get fotoku {
+    final f = (profil['a_foto'] ?? '') as String;
+    return f.isNotEmpty && File(f).existsSync() ? FileImage(File(f)) : null;
+  }
+
+  Widget avatar(double r) => CircleAvatar(
+        radius: r,
+        backgroundColor: const Color(0xFFEDE7FF),
+        backgroundImage: fotoku,
+        child: fotoku == null
+            ? const Icon(Icons.face_rounded, color: ungu)
+            : null,
+      );
+
+  Widget label(String t, Widget ikon) => Container(
+        margin: const EdgeInsets.only(bottom: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 4)],
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          ikon,
+          const SizedBox(width: 6),
+          Text(t,
+              style:
+                  const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+        ]),
+      );
+
+  Widget penanda() {
+    final kmj = pos == null ? 0 : (pos!.speed * 3.6).round();
+    return Stack(children: [
+      Positioned.fill(
+        child: AnimatedBuilder(
+          animation: denyut,
+          builder: (_, __) {
+            final t = denyut.value;
+            return Center(
+              child: Container(
+                width: 58 + t * 70,
+                height: 58 + t * 70,
+                decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: ungu.withAlpha(((1 - t) * 100).round())),
+              ),
+            );
+          },
+        ),
+      ),
+      Positioned(
+        left: 0,
+        right: 0,
+        top: 0,
+        height: 139,
+        child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+          if (tampilStatus)
+            label(tinggal,
+                const Icon(Icons.access_time_rounded, size: 16, color: ungu)),
+          if (tampilKecepatan && kmj >= 2)
+            label('$kmj km/h', ikonKecepatan(16)),
+          AnimatedBuilder(
+            animation: denyut,
+            child: Container(
+              padding: const EdgeInsets.all(3),
+              decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white,
+                  boxShadow: [
+                    BoxShadow(color: Colors.black38, blurRadius: 6)
+                  ]),
+              child: avatar(26),
+            ),
+            builder: (_, anak) => Transform.scale(
+                scale: 1 + math.sin(denyut.value * math.pi * 2) * .06,
+                child: anak),
+          ),
+        ]),
+      ),
+    ]);
+  }
+
+  // Posisi titik di layar (peta tidak diputar dan tidak dimiringkan)
+  Offset diLayar(LatLng t, CameraPosition k, double lebar, double tinggiPeta) {
+    double x(double lng) => (lng + 180) / 360;
+    double y(double lat) {
+      final s = math.sin(lat * math.pi / 180);
+      return .5 - math.log((1 + s) / (1 - s)) / (4 * math.pi);
+    }
+
+    final skala = 256 * math.pow(2, k.zoom).toDouble();
+    return Offset(
+        lebar / 2 + (x(t.longitude) - x(k.target.longitude)) * skala,
+        tinggiPeta / 2 + (y(t.latitude) - y(k.target.latitude)) * skala);
+  }
+
+  Widget info(Widget ikon, String teks) =>
+      Row(mainAxisSize: MainAxisSize.min, children: [
+        ikon,
+        const SizedBox(width: 6),
+        Text(teks,
+            style: const TextStyle(
+                fontSize: 13, fontWeight: FontWeight.w600, color: _hitam)),
+      ]);
+
+  String get lalu {
+    if (!online) return 'Offline';
+    if (diperbarui == null) return 'Di dalam App';
+    final m = DateTime.now().difference(diperbarui!).inMinutes;
+    return m < 1 ? 'Di dalam App' : '$m min lalu';
+  }
+
+  Widget kotakKecil(Widget ikon, String judul, String isi, VoidCallback aksi,
+          {bool pil = false}) =>
+      Expanded(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 3),
+          child: Material(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: aksi,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Column(children: [
+                  SizedBox(height: 34, child: Center(child: ikon)),
+                  const SizedBox(height: 6),
+                  Text(judul,
+                      maxLines: 1,
+                      style: const TextStyle(
+                          fontSize: 12, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 3),
+                  Container(
+                    padding: EdgeInsets.symmetric(
+                        horizontal: pil ? 10 : 0, vertical: 2),
+                    decoration: BoxDecoration(
+                        color: pil ? _hitam : Colors.transparent,
+                        borderRadius: BorderRadius.circular(10)),
+                    child: Text(isi,
+                        maxLines: 1,
+                        style: TextStyle(
+                            fontSize: 10,
+                            color: pil ? Colors.white : Colors.black54)),
+                  ),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
+
+  Widget emoji(String e) => Text(e, style: const TextStyle(fontSize: 26));
+
+  Widget kotak(Color latar, String ikon, String judul, VoidCallback aksi) =>
       Material(
         color: latar,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(18),
         child: InkWell(
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(18),
           onTap: aksi,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Row(children: [
               Expanded(
                   child: Text(judul,
-                      style: const TextStyle(fontWeight: FontWeight.w700))),
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                    color: warna, borderRadius: BorderRadius.circular(13)),
-                child: Icon(ikon, color: Colors.white, size: 26),
-              ),
+                      style: const TextStyle(
+                          fontSize: 13, fontWeight: FontWeight.w700))),
+              Text(ikon, style: const TextStyle(fontSize: 30)),
             ]),
           ),
         ),
       );
-
-  Widget info(Widget ikon, String teks) => Row(children: [
-        ikon,
-        const SizedBox(width: 6),
-        Text(teks, style: const TextStyle(fontWeight: FontWeight.w700)),
-      ]);
-
-  String get lalu {
-    if (!online) return 'offline';
-    if (pos == null || diperbarui == null) return 'di app ini';
-    final m = DateTime.now().difference(diperbarui!).inMinutes;
-    return m < 1 ? 'di app ini' : '$m mnt lalu';
-  }
-
-  ImageProvider? get fotoku {
-    final f = (profil['a_foto'] ?? '') as String;
-    return f.isNotEmpty && File(f).existsSync() ? FileImage(File(f)) : null;
-  }
 
   Widget kartuTempat(Map<String, dynamic> t) => GestureDetector(
         onTap: () {
@@ -692,17 +880,9 @@ class _LokasiState extends State<LokasiPage> with WidgetsBindingObserver {
           margin: const EdgeInsets.only(bottom: 10),
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-              color: _abu, borderRadius: BorderRadius.circular(24)),
+              color: _abu, borderRadius: BorderRadius.circular(16)),
           child: Row(children: [
-            Container(
-              width: 52,
-              height: 52,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                  color: const Color(0xFFFFE0E9),
-                  borderRadius: BorderRadius.circular(14)),
-              child: const Text('🏠', style: TextStyle(fontSize: 28)),
-            ),
+            emoji('🏠'),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -710,11 +890,11 @@ class _LokasiState extends State<LokasiPage> with WidgetsBindingObserver {
                   children: [
                     Text(t['n'],
                         style: const TextStyle(
-                            fontSize: 16, fontWeight: FontWeight.w800)),
+                            fontSize: 14, fontWeight: FontWeight.w800)),
                     Text(t['a'] ?? 'Alamat belum disimpan',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12)),
+                        style: const TextStyle(fontSize: 11)),
                   ]),
             ),
             tombol(Icons.edit_outlined, () async {
@@ -743,23 +923,30 @@ class _LokasiState extends State<LokasiPage> with WidgetsBindingObserver {
       isi.add(Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          SizedBox(width: 48, child: Text(pukul(a))),
+          const Padding(
+            padding: EdgeInsets.only(top: 4),
+            child: Icon(Icons.circle, size: 10, color: ungu),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+              width: 44,
+              child: Text(pukul(a), style: const TextStyle(fontSize: 12))),
           Expanded(
             child: GestureDetector(
               onTap: () => bukaPeta(r['lat'], r['lng']),
               child: Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                    color: _abu, borderRadius: BorderRadius.circular(22)),
+                    color: _abu, borderRadius: BorderRadius.circular(16)),
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(r['a'] ?? '', style: const TextStyle(fontSize: 13)),
+                      Text(r['a'] ?? '', style: const TextStyle(fontSize: 12)),
                       const SizedBox(height: 6),
                       Text(
                           '${pukul(a)}-${pukul(b)} | ${lama(b.difference(a).inMinutes)}',
                           style: const TextStyle(
-                              fontSize: 12, color: Colors.black54)),
+                              fontSize: 11, color: Colors.black54)),
                     ]),
               ),
             ),
@@ -785,11 +972,11 @@ class _LokasiState extends State<LokasiPage> with WidgetsBindingObserver {
     final sini = diTempat;
     final hariIni = DateUtils.isSameDay(hari, DateTime.now());
 
-    return Container(
-      decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-          boxShadow: [BoxShadow(color: Color(0x14000000), blurRadius: 16)]),
+    return Material(
+      color: Colors.white,
+      elevation: 10,
+      clipBehavior: Clip.antiAlias,
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       child: ListView(
           controller: c,
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
@@ -805,45 +992,46 @@ class _LokasiState extends State<LokasiPage> with WidgetsBindingObserver {
               ),
             ),
             Row(children: [
-              CircleAvatar(
-                  radius: 22,
-                  backgroundColor: const Color(0xFFEDE7FF),
-                  backgroundImage: fotoku,
-                  child: fotoku == null
-                      ? const Icon(Icons.face_rounded, color: ungu)
-                      : null),
+              avatar(22),
               const SizedBox(width: 8),
-              Flexible(
-                child: Text(namaku,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        fontSize: 18, fontWeight: FontWeight.w800)),
+              Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(namaku,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 16, fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 3),
+                      GestureDetector(
+                        onTap: segarkan,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                              color: const Color(0xFFEFF6FF),
+                              borderRadius: BorderRadius.circular(20)),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            const Icon(Icons.wb_cloudy_rounded,
+                                size: 14, color: Color(0xFF4FB3F6)),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                  '$cuaca | ${TimeOfDay.now().format(context)}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                      fontSize: 11, color: Color(0xFF6B7280))),
+                            ),
+                          ]),
+                        ),
+                      ),
+                    ]),
               ),
-              const SizedBox(width: 8),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                    color: const Color(0xFFE6F4FF),
-                    borderRadius: BorderRadius.circular(20)),
-                child: Row(children: [
-                  const Icon(Icons.wb_cloudy_rounded,
-                      size: 18, color: Color(0xFF4FB3F6)),
-                  const SizedBox(width: 4),
-                  Text('$cuaca | ${TimeOfDay.now().format(context)}',
-                      style: const TextStyle(fontSize: 12)),
-                ]),
-              ),
-              const Spacer(),
-              IconButton(
-                  onPressed: () {
-                    titikAlamat = null;
-                    cekHp();
-                    mulai();
-                  },
-                  icon: const Icon(Icons.sync_rounded)),
+              tombol(Icons.refresh_rounded, segarkan),
             ]),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -858,48 +1046,51 @@ class _LokasiState extends State<LokasiPage> with WidgetsBindingObserver {
               child: Container(
                 clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
-                    color: const Color(0xFFEFF6FF),
-                    borderRadius: BorderRadius.circular(22)),
+                    color: _abu, borderRadius: BorderRadius.circular(18)),
                 child: CustomPaint(
                   painter: _Motif(),
                   child: Padding(
-                    padding: const EdgeInsets.all(14),
+                    padding: const EdgeInsets.all(12),
                     child: Row(children: [
+                      const Icon(Icons.location_on_rounded,
+                          color: ungu, size: 20),
+                      const SizedBox(width: 8),
                       Expanded(
                           child: Text(alamat,
-                              style: const TextStyle(fontSize: 13))),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  fontSize: 12, color: Color(0xFF4B5563)))),
                       const SizedBox(width: 10),
-                      const CircleAvatar(
-                          backgroundColor: Colors.white,
-                          child: Text('🏠', style: TextStyle(fontSize: 20))),
+                      tombol(Icons.add_rounded, () => tambahTempat(setState)),
                     ]),
                   ),
                 ),
               ),
             ),
-            const Divider(height: 28),
+            const SizedBox(height: 14),
             Container(
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                  color: const Color(0xFFFFEFF6),
-                  borderRadius: BorderRadius.circular(26)),
+                  color: const Color(0xFFFFF0F5),
+                  borderRadius: BorderRadius.circular(22)),
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(children: [
                       const Text('Perlindungan aman',
                           style: TextStyle(
-                              fontSize: 17, fontWeight: FontWeight.w800)),
+                              fontSize: 15, fontWeight: FontWeight.w800)),
                       const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 8, vertical: 4),
                         decoration: BoxDecoration(
-                            color: const Color(0xFFE6DCFF),
+                            color: const Color(0xFFF1ECFF),
                             borderRadius: BorderRadius.circular(8)),
                         child: Text('$aktif/4 Aktif',
                             style: const TextStyle(
-                                fontSize: 12,
+                                fontSize: 11,
                                 color: ungu,
                                 fontWeight: FontWeight.w700)),
                       ),
@@ -909,67 +1100,64 @@ class _LokasiState extends State<LokasiPage> with WidgetsBindingObserver {
                     if (sini != null)
                       Text(
                           'Di ${sini['n']}, ${tinggal.toLowerCase()} | ${TimeOfDay.now().format(context)}',
-                          style: const TextStyle(fontSize: 13)),
-                    const SizedBox(height: 14),
+                          style: const TextStyle(fontSize: 12)),
+                    const SizedBox(height: 12),
                     Row(children: [
-                      bulat(
-                          const Icon(Icons.home_rounded,
-                              color: Color(0xFFFF6F91), size: 28),
-                          'Tempat',
-                          '${list.length}',
-                          peringatanTempat),
-                      bulat(ikonKecepatan(30), 'Kecepatan',
-                          '${angka('cepat', 100).round()}', kecepatan),
-                      bulat(
+                      kotakKecil(emoji('🏠'), 'Tempat',
+                          'Pengaturan ${list.length}', peringatanTempat),
+                      kotakKecil(
+                          emoji('🚗'),
+                          'Kecepatan',
+                          data['cepatOn'] == true
+                              ? '${angka('cepat', 100).round()} km/h'
+                              : 'Atur',
+                          kecepatan,
+                          pil: data['cepatOn'] != true),
+                      kotakKecil(
                           ikonBaterai(28, baterai ?? 100, mengisi),
                           'Baterai',
-                          data['batOn'] == true ? 'Aktif' : 'Mati',
-                          kustom),
-                      bulat(
-                          const Icon(Icons.favorite_rounded,
-                              color: Color(0xFFFF5C7A), size: 28),
-                          'Terdekat',
-                          '${angka('dekat', 300).round()} m',
-                          terdekat),
+                          data['batOn'] == true ? 'Memungkinkan' : 'Atur',
+                          kustom,
+                          pil: data['batOn'] != true),
+                      kotakKecil(emoji('💗'), 'Terdekat',
+                          '${angka('dekat', 300).round()} m', terdekat),
                     ]),
                     Center(
                       child: TextButton(
                           onPressed: kustom,
                           child: const Text('Kustomisasi Perlindungan >',
-                              style: TextStyle(color: ungu))),
+                              style: TextStyle(color: ungu, fontSize: 13))),
                     ),
                   ]),
             ),
             const SizedBox(height: 10),
             GridView.count(
               crossAxisCount: 2,
-              childAspectRatio: 2.1,
+              childAspectRatio: 2.3,
               mainAxisSpacing: 10,
               crossAxisSpacing: 10,
               shrinkWrap: true,
               padding: EdgeInsets.zero,
               physics: const NeverScrollableScrollPhysics(),
               children: [
-                kotak(const Color(0xFFFFF3C4), const Color(0xFFFFB300),
-                    Icons.streetview_rounded, 'Tampilan Jalan', tampilanJalan),
-                kotak(const Color(0xFFFFE5DC), const Color(0xFFFF7A59),
-                    Icons.map_rounded, 'Sejarah sepanjang hari', () {
+                kotak(const Color(0xFFFEF9C3), '🔎', 'Tampilan Jalan',
+                    tampilanJalan),
+                kotak(const Color(0xFFEDE9FE), '🗺️', 'Sejarah sepanjang hari',
+                    () {
                   setState(() => hari = DateTime.now());
                   pesan('Riwayat hari ini ada di bawah');
                 }),
-                kotak(const Color(0xFFD9F1FF), const Color(0xFF6C7CF6),
-                    Icons.bedtime_rounded, 'Laporan tidur', tidur),
-                kotak(const Color(0xFFDDF6E1), const Color(0xFF43B05C),
-                    Icons.assignment_rounded, 'Laporan harian', segera),
+                kotak(const Color(0xFFE0F2FE), '🌙', 'Laporan tidur', tidur),
+                kotak(const Color(0xFFDCFCE7), '📗', 'Laporan harian', segera),
               ],
             ),
-            const Divider(height: 28),
+            const SizedBox(height: 16),
             for (final t in list) kartuTempat(t),
             Row(children: [
               const Expanded(
                 child: Text('Riwayat Lokasi',
                     style:
-                        TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                        TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
               ),
               tombol(Icons.filter_alt_outlined, () async {
                 final d = await showDatePicker(
@@ -982,14 +1170,14 @@ class _LokasiState extends State<LokasiPage> with WidgetsBindingObserver {
             ]),
             Container(
               margin: const EdgeInsets.symmetric(vertical: 12),
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(10),
               width: double.infinity,
               decoration: BoxDecoration(
-                  color: const Color(0xFFF0EBFF),
-                  borderRadius: BorderRadius.circular(14)),
+                  color: const Color(0xFFF1ECFF),
+                  borderRadius: BorderRadius.circular(12)),
               child: Text(
-                  '•  ${hari.day} ${_bulan[hari.month - 1]}${hariIni ? ' Hari ini' : ''}',
-                  style: const TextStyle(color: ungu)),
+                  '• ${hari.day} ${_bulan[hari.month - 1]}${hariIni ? ' Hari ini' : ''}',
+                  style: const TextStyle(color: ungu, fontSize: 13)),
             ),
             ...daftarRiwayat(),
           ]),
@@ -1001,151 +1189,140 @@ class _LokasiState extends State<LokasiPage> with WidgetsBindingObserver {
     if (prefs == null) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
-    final layar = MediaQuery.of(context);
-    final badan = layar.size.height;
-    final atas = layar.padding.top;
+    final atas = MediaQuery.of(context).padding.top;
     final titik =
         pos == null ? null : LatLng(pos!.latitude, pos!.longitude);
 
     return Scaffold(
-      body: Stack(children: [
-        FlutterMap(
-          mapController: peta,
-          options: MapOptions(
-            initialCenter: titik ?? const LatLng(-6.9175, 107.6191),
-            initialZoom: titik == null ? 12 : 16.5,
-            onMapReady: () {
-              petaSiap = true;
-              if (pos != null) {
-                peta.move(LatLng(pos!.latitude, pos!.longitude), 16.5);
-              }
+      body: LayoutBuilder(builder: (_, ukuran) {
+        final badan = ukuran.maxHeight;
+        final jarakBawah = badan * 0.45;
+        return Stack(children: [
+          Listener(
+            onPointerMove: (e) {
+              if (e.delta.distance > 1) ikut = false;
             },
-          ),
-          children: [
-            TileLayer(
-              key: ValueKey(satelit),
-              urlTemplate: satelit ? petaSatelit : petaBiasa,
-              userAgentPackageName: 'com.valxa.ellubill',
-              retinaMode: RetinaMode.isHighDensity(context),
-              maxNativeZoom: 19,
-            ),
-            if (titik != null)
-              CircleLayer(circles: [
-                CircleMarker(
-                    point: titik,
+            child: GoogleMap(
+              initialCameraPosition: kamera.value,
+              mapType: satelit ? MapType.hybrid : MapType.normal,
+              style: _gayaPeta,
+              padding: EdgeInsets.only(bottom: jarakBawah),
+              rotateGesturesEnabled: false,
+              tiltGesturesEnabled: false,
+              zoomControlsEnabled: false,
+              mapToolbarEnabled: false,
+              myLocationButtonEnabled: false,
+              compassEnabled: false,
+              onMapCreated: (c) => map = c,
+              onCameraMove: (k) => kamera.value = k,
+              circles: {
+                if (titik != null)
+                  Circle(
+                    circleId: const CircleId('aku'),
+                    center: titik,
                     radius: 60,
-                    useRadiusInMeter: true,
-                    color: const Color(0x448B6CF6),
-                    borderColor: Colors.white,
-                    borderStrokeWidth: 2),
+                    fillColor: const Color(0x338B6CF6),
+                    strokeColor: Colors.white,
+                    strokeWidth: 2,
+                  ),
+              },
+            ),
+          ),
+          if (titik != null)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: ValueListenableBuilder<CameraPosition>(
+                  valueListenable: kamera,
+                  builder: (_, k, __) {
+                    final o = diLayar(
+                        titik, k, ukuran.maxWidth, badan - jarakBawah);
+                    return Stack(children: [
+                      Positioned(
+                        left: o.dx - 90,
+                        top: o.dy - 110,
+                        width: 180,
+                        height: 220,
+                        child: penanda(),
+                      ),
+                    ]);
+                  },
+                ),
+              ),
+            ),
+          Positioned(
+            top: atas + 10,
+            left: 14,
+            child: tombol(Icons.arrow_back_ios_new_rounded,
+                () => Navigator.pop(context)),
+          ),
+          Positioned(
+            top: atas + 10,
+            right: 14,
+            child: Row(children: [
+              tombol(Icons.route_rounded, keSaya),
+              const SizedBox(width: 10),
+              tombol(Icons.headset_mic_outlined, kustom),
+            ]),
+          ),
+          ValueListenableBuilder<double>(
+            valueListenable: tinggi,
+            builder: (_, besarPanel, __) => Positioned.fill(
+              child: Stack(children: [
+                if (besarPanel < 0.65) ...[
+                  Positioned(
+                    left: 14,
+                    bottom: badan * besarPanel + 14,
+                    child: tombol(Icons.streetview_rounded, tampilanJalan),
+                  ),
+                  Positioned(
+                    right: 14,
+                    bottom: badan * besarPanel + 14,
+                    child: tombol(Icons.layers_outlined, lapisan),
+                  ),
+                ],
               ]),
-            if (titik != null)
-              MarkerLayer(markers: [
-                Marker(
-                  point: titik,
-                  width: 140,
-                  height: 140,
-                  child: Column(children: [
-                    Container(
-                      height: 40,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      decoration: bayang,
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        const Icon(Icons.access_time_rounded,
-                            size: 18, color: ungu),
-                        const SizedBox(width: 6),
-                        Text(tinggal,
-                            style: const TextStyle(
-                                fontWeight: FontWeight.w700, fontSize: 13)),
+            ),
+          ),
+          NotificationListener<DraggableScrollableNotification>(
+            onNotification: (n) {
+              tinggi.value = n.extent;
+              return false;
+            },
+            child: DraggableScrollableSheet(
+                initialChildSize: 0.45,
+                minChildSize: 0.25,
+                maxChildSize: 1 - (atas + 56) / badan,
+                builder: (_, c) => panel(c)),
+          ),
+          ValueListenableBuilder<double>(
+            valueListenable: tinggi,
+            builder: (_, besarPanel, __) => besarPanel <= 0.8
+                ? const SizedBox.shrink()
+                : Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: Container(
+                      height: atas + 56,
+                      color: Colors.white,
+                      padding: EdgeInsets.only(top: atas),
+                      child: Row(children: [
+                        const BackButton(),
+                        const Expanded(
+                            child: Text('Lokasi',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w800))),
+                        IconButton(
+                            onPressed: kustom,
+                            icon: const Icon(Icons.notifications_none_rounded)),
                       ]),
                     ),
-                    const SizedBox(height: 4),
-                    CircleAvatar(
-                      radius: 26,
-                      backgroundColor: Colors.white,
-                      child: CircleAvatar(
-                          radius: 23,
-                          backgroundColor: const Color(0xFFEDE7FF),
-                          backgroundImage: fotoku,
-                          child: fotoku == null
-                              ? const Icon(Icons.face_rounded, color: ungu)
-                              : null),
-                    ),
-                  ]),
-                ),
-              ]),
-          ],
-        ),
-        Positioned(
-          top: atas + 10,
-          left: 14,
-          child: tombol(Icons.arrow_back_ios_new_rounded,
-              () => Navigator.pop(context)),
-        ),
-        Positioned(
-          top: atas + 10,
-          right: 14,
-          child: tombol(Icons.dashboard_customize_outlined, kustom),
-        ),
-        if (tinggi < 0.65) ...[
-          Positioned(
-            left: 14,
-            bottom: badan * tinggi + 14,
-            child: tombol(Icons.streetview_rounded, tampilanJalan),
+                  ),
           ),
-          Positioned(
-            right: 14,
-            bottom: badan * tinggi + 14,
-            child: tombol(
-                Icons.layers_outlined,
-                () => panelLapisan(context, satelit: satelit, onSatelit: (v) {
-                      setState(() => satelit = v);
-                      prefs?.setBool('satelit', v);
-                    })),
-          ),
-          Positioned(
-            left: 72,
-            bottom: badan * tinggi + 4,
-            child: Text(kreditPeta,
-                style: TextStyle(
-                    fontSize: 9,
-                    color: satelit ? Colors.white : Colors.black45)),
-          ),
-        ],
-        NotificationListener<DraggableScrollableNotification>(
-          onNotification: (n) {
-            setState(() => tinggi = n.extent);
-            return false;
-          },
-          child: DraggableScrollableSheet(
-              initialChildSize: 0.45,
-              minChildSize: 0.25,
-              maxChildSize: 1 - (atas + 56) / badan,
-              builder: (_, c) => panel(c)),
-        ),
-        if (tinggi > 0.8)
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: Container(
-              height: atas + 56,
-              color: Colors.white,
-              padding: EdgeInsets.only(top: atas),
-              child: Row(children: [
-                const BackButton(),
-                const Expanded(
-                    child: Text('Lokasi',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                            fontSize: 20, fontWeight: FontWeight.w800))),
-                IconButton(
-                    onPressed: kustom,
-                    icon: const Icon(Icons.dashboard_customize_outlined)),
-              ]),
-            ),
-          ),
-      ]),
+        ]);
+      }),
     );
   }
 }
@@ -1177,8 +1354,9 @@ class _Busur extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..strokeWidth = 22
       ..color = const Color(0xFFEDE7FF);
-    canvas.drawArc(r, pi * 0.75, pi * 1.5, false, cat);
-    canvas.drawArc(r, pi * 0.75, pi * 1.5 * isi, false, cat..color = ungu);
+    canvas.drawArc(r, math.pi * 0.75, math.pi * 1.5, false, cat);
+    canvas.drawArc(
+        r, math.pi * 0.75, math.pi * 1.5 * isi, false, cat..color = ungu);
   }
 
   @override
