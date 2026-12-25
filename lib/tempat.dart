@@ -79,15 +79,16 @@ class _TambahState extends State<TambahTempatPage> {
   void initState() {
     super.initState();
     final x = widget.lama;
-    nama = (x?['n'] ?? '') as String;
-    ikon = (x?['ik'] ?? 'bawaan') as String;
-    alamat = (x == null ? widget.alamat : (x['a'] ?? '')) as String;
-    titik = x != null && x['lat'] != null
+    nama = (x?['n'] ?? '').toString();
+    ikon = (x?['ik'] ?? 'bawaan').toString();
+    alamat = x == null ? widget.alamat : (x['a'] ?? '').toString();
+    titik = x != null && x['lat'] is num && x['lng'] is num
         ? LatLng((x['lat'] as num).toDouble(), (x['lng'] as num).toDouble())
         : widget.posisi;
-    radius = ((x?['r'] ?? 200) as num).toDouble();
-    tiba = (x?['tiba'] ?? true) as bool;
-    pergi = (x?['pergi'] ?? true) as bool;
+    final r = x?['r'];
+    radius = r is num ? r.toDouble() : 200.0;
+    tiba = x?['tiba'] != false;
+    pergi = x?['pergi'] != false;
   }
 
   double get zum => 15.5 - math.log(radius / 200) / math.ln2;
@@ -162,7 +163,7 @@ class _TambahState extends State<TambahTempatPage> {
 
   void simpan() {
     Navigator.pop<Map<String, dynamic>>(context, {
-      'n': nama.trim().isEmpty ? ikonTempat[ikon]![1] : nama.trim(),
+      'n': nama.trim().isEmpty ? (ikonTempat[ikon]?[1] ?? 'Tempat') : nama.trim(),
       'ik': ikon,
       'on': widget.lama?['on'] ?? true,
       'lat': titik.latitude,
@@ -352,7 +353,7 @@ class _TandaiState extends State<TandaiPage> {
         'lon': '${t.longitude}',
         'accept-language': 'id',
       }));
-      hasil = (j['display_name'] ?? '') as String;
+      hasil = (j['display_name'] ?? '').toString();
     } catch (_) {}
     if (mounted && n == urutan) setState(() => alamat = hasil);
   }
@@ -372,8 +373,8 @@ class _TandaiState extends State<TandaiPage> {
       })) as List;
       if (!mounted) return;
       if (j.isEmpty) return pesan('Tempat tidak ditemukan');
-      final t = LatLng(double.parse(j[0]['lat'] as String),
-          double.parse(j[0]['lon'] as String));
+      final t = LatLng(double.parse(j[0]['lat'].toString()),
+          double.parse(j[0]['lon'].toString()));
       map?.animateCamera(CameraUpdate.newLatLngZoom(t, 17));
     } catch (_) {
       if (mounted) pesan('Belum bisa mencari, cek internet');
