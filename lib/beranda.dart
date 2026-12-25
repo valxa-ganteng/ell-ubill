@@ -3,13 +3,22 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:latlong2/latlong.dart' hide Path;
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'ikon.dart';
 import 'lapisan.dart';
 import 'setelan.dart';
+
+const _gayaPeta = '''
+[
+ {"featureType":"landscape","elementType":"geometry","stylers":[{"color":"#f4f5f7"}]},
+ {"featureType":"landscape.man_made","elementType":"geometry.stroke","stylers":[{"color":"#d5dbe3"}]},
+ {"featureType":"road","elementType":"geometry","stylers":[{"color":"#c6d1de"}]},
+ {"featureType":"road","elementType":"labels.text.fill","stylers":[{"color":"#5b6b80"}]},
+ {"featureType":"water","elementType":"geometry","stylers":[{"color":"#9fdcf0"}]}
+]
+''';
 
 class BerandaPage extends StatefulWidget {
   final DateTime jadian;
@@ -33,17 +42,21 @@ class BerandaPage extends StatefulWidget {
   State<BerandaPage> createState() => _BerandaState();
 }
 
-class _BerandaState extends State<BerandaPage>
-    with SingleTickerProviderStateMixin {
-  final map = MapController();
+class _BerandaState extends State<BerandaPage> with TickerProviderStateMixin {
+  GoogleMapController? map;
+  final kamera = ValueNotifier<CameraPosition>(
+      const CameraPosition(target: LatLng(-2.5, 118), zoom: 4));
   final panel = ValueNotifier<double>(0.3);
   late final AnimationController gerak =
       AnimationController(vsync: this, duration: const Duration(seconds: 9));
+  late final AnimationController denyut = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 1800))
+    ..repeat();
   StreamSubscription<Position>? aliran;
   SharedPreferences? prefs;
   LatLng? posisi;
   double kmj = 0;
-  bool siap = false, ikut = true, aktif = false;
+  bool ikut = true, aktif = false;
   bool satelit = false, tampilKecepatan = true, tampilStatus = true;
   String animasi = '';
   String foto = '';
@@ -66,7 +79,9 @@ class _BerandaState extends State<BerandaPage>
   void dispose() {
     aliran?.cancel();
     gerak.dispose();
+    denyut.dispose();
     panel.dispose();
+    kamera.dispose();
     super.dispose();
   }
 
@@ -79,7 +94,12 @@ class _BerandaState extends State<BerandaPage>
     setState(() {
       prefs = p;
       foto = (profil['a_foto'] ?? '') as String;
-      if (lat != null && lng != null) posisi = LatLng(lat, lng);
+      if (lat != null && lng != null) {
+        posisi = LatLng(lat, lng);
+        if (map == null) {
+          kamera.value = CameraPosition(target: posisi!, zoom: 17);
+        }
+      }
       satelit = p.getBool('satelit') ?? false;
       tampilKecepatan = p.getBool('tampilKecepatan') ?? true;
       tampilStatus = p.getBool('tampilStatus') ?? true;
@@ -87,7 +107,23 @@ class _BerandaState extends State<BerandaPage>
       aktif = p.getBool('bagiLokasi') ?? false;
     });
     if (animasi.isNotEmpty) gerak.repeat();
-    if (aktif) mulai();
+    if (!(p.getBool('izinAwal') ?? false)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => izinAwal());
+    } else if (aktif) {
+      mulai();
+    }
+  }
+
+  Future<void> izinAwal() async {
+    if (!mounted) return;
+    final lanjut = await mintaIzinAwal(context);
+    await prefs?.setBool('izinAwal', true);
+    if (!lanjut || !mounted) return;
+    final izin = await Geolocator.checkPermission();
+    if (izin == LocationPermission.always ||
+        izin == LocationPermission.whileInUse) {
+      await mulai();
+    }
   }
 
   void pesan(String t) => ScaffoldMessenger.of(context)
@@ -134,7 +170,10 @@ class _BerandaState extends State<BerandaPage>
       });
       prefs?.setDouble('lat', p.latitude);
       prefs?.setDouble('lng', p.longitude);
-      if (siap && ikut) map.move(titik, pertama ? 17 : map.camera.zoom);
+      if (ikut) {
+        map?.animateCamera(CameraUpdate.newLatLngZoom(
+            titik, pertama ? 17 : kamera.value.zoom));
+      }
     }, onError: (_) {
       if (mounted) pesan('Lokasi belum terbaca, cek GPS');
     });
@@ -152,7 +191,9 @@ class _BerandaState extends State<BerandaPage>
 
   void keSaya() {
     ikut = true;
-    if (posisi != null && siap) map.move(posisi!, 17);
+    if (posisi != null) {
+      map?.animateCamera(CameraUpdate.newLatLngZoom(posisi!, 17));
+    }
     if (aliran == null) mulai();
   }
 
@@ -275,6 +316,24 @@ class _BerandaState extends State<BerandaPage>
         ]),
       );
 
+  Widget gelembung() => Container(
+        width: 56,
+        height: 56,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: const Color(0xFFF6F6F6),
+          border: Border.all(color: Colors.white, width: 3),
+          boxShadow: const [
+            BoxShadow(color: Colors.black38, blurRadius: 6)
+          ],
+        ),
+        child: ClipOval(
+          child: foto.isNotEmpty && File(foto).existsSync()
+              ? Image.file(File(foto), fit: BoxFit.cover)
+              : const Icon(Icons.person_rounded, size: 32),
+        ),
+      );
+
   Widget penanda() =>
       Column(mainAxisAlignment: MainAxisAlignment.end, children: [
         if (tampilStatus && widget.mood != 'Mood kamu?') label(widget.mood),
@@ -282,24 +341,44 @@ class _BerandaState extends State<BerandaPage>
           label(kmj.round() == 0 ? 'tinggal' : '${kmj.round()} km/h',
               ikonKecepatan(18)),
         const SizedBox(height: 2),
-        Container(
-          width: 56,
-          height: 56,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: const Color(0xFFF6F6F6),
-            border: Border.all(color: Colors.white, width: 3),
-            boxShadow: const [
-              BoxShadow(color: Colors.black38, blurRadius: 6)
-            ],
-          ),
-          child: ClipOval(
-            child: foto.isNotEmpty && File(foto).existsSync()
-                ? Image.file(File(foto), fit: BoxFit.cover)
-                : const Icon(Icons.person_rounded, size: 32),
-          ),
+        AnimatedBuilder(
+          animation: denyut,
+          child: gelembung(),
+          builder: (_, anak) => Transform.scale(
+              scale: 1 + math.sin(denyut.value * math.pi * 2) * .06,
+              child: anak),
         ),
       ]);
+
+  Widget cincin() => AnimatedBuilder(
+        animation: denyut,
+        builder: (_, __) {
+          final t = denyut.value;
+          return Center(
+            child: Container(
+              width: 56 + t * 70,
+              height: 56 + t * 70,
+              decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: ungu.withAlpha(((1 - t) * 100).round())),
+            ),
+          );
+        },
+      );
+
+  // Posisi titik di layar (peta tidak diputar dan tidak dimiringkan)
+  Offset diLayar(LatLng t, CameraPosition k, double lebar, double tinggi) {
+    double x(double lng) => (lng + 180) / 360;
+    double y(double lat) {
+      final s = math.sin(lat * math.pi / 180);
+      return .5 - math.log((1 + s) / (1 - s)) / (4 * math.pi);
+    }
+
+    final skala = 256 * math.pow(2, k.zoom).toDouble();
+    return Offset(
+        lebar / 2 + (x(t.longitude) - x(k.target.longitude)) * skala,
+        tinggi / 2 + (y(t.latitude) - y(k.target.latitude)) * skala);
+  }
 
   Widget kartuHari() => GestureDetector(
         onTap: widget.onTanggal,
@@ -370,47 +449,69 @@ class _BerandaState extends State<BerandaPage>
     }
     return LayoutBuilder(builder: (_, ukuran) {
       final kecil = 28 / ukuran.maxHeight;
+      final jarakBawah = ukuran.maxHeight * 0.3;
       return Stack(children: [
-        FlutterMap(
-          mapController: map,
-          options: MapOptions(
-            initialCenter: posisi ?? const LatLng(-2.5, 118),
-            initialZoom: posisi == null ? 4 : 17,
-            interactionOptions: const InteractionOptions(
-                flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
-            onMapReady: () => siap = true,
-            onPositionChanged: (_, disentuh) {
-              if (disentuh) ikut = false;
+        Listener(
+          onPointerMove: (e) {
+            if (e.delta.distance > 1) ikut = false;
+          },
+          child: GoogleMap(
+            initialCameraPosition: kamera.value,
+            mapType: satelit ? MapType.hybrid : MapType.normal,
+            style: _gayaPeta,
+            padding: EdgeInsets.only(bottom: jarakBawah),
+            rotateGesturesEnabled: false,
+            tiltGesturesEnabled: false,
+            zoomControlsEnabled: false,
+            mapToolbarEnabled: false,
+            myLocationButtonEnabled: false,
+            compassEnabled: false,
+            onMapCreated: (c) => map = c,
+            onCameraMove: (k) => kamera.value = k,
+            circles: {
+              if (posisi != null)
+                Circle(
+                  circleId: const CircleId('aku'),
+                  center: posisi!,
+                  radius: 60,
+                  fillColor: const Color(0x448B6CF6),
+                  strokeColor: Colors.white,
+                  strokeWidth: 2,
+                ),
             },
           ),
-          children: [
-            TileLayer(
-              key: ValueKey(satelit),
-              urlTemplate: satelit ? petaSatelit : petaBiasa,
-              retinaMode: RetinaMode.isHighDensity(context),
-              userAgentPackageName: 'com.valxa.ellubill',
-              maxNativeZoom: 19,
-            ),
-            if (posisi != null)
-              MarkerLayer(markers: [
-                Marker(
-                  point: posisi!,
-                  width: 200,
-                  height: 220,
-                  child: Stack(children: [
-                    if (gaya.containsKey(animasi))
-                      Positioned.fill(child: jejak()),
-                    Positioned(
-                        left: 30,
-                        top: 0,
-                        width: 140,
-                        height: 138,
-                        child: penanda()),
-                  ]),
-                ),
-              ]),
-          ],
         ),
+        if (posisi != null)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: ValueListenableBuilder<CameraPosition>(
+                valueListenable: kamera,
+                builder: (_, k, __) {
+                  final o = diLayar(posisi!, k, ukuran.maxWidth,
+                      ukuran.maxHeight - jarakBawah);
+                  return Stack(children: [
+                    Positioned(
+                      left: o.dx - 100,
+                      top: o.dy - 110,
+                      width: 200,
+                      height: 220,
+                      child: Stack(children: [
+                        Positioned.fill(child: cincin()),
+                        if (gaya.containsKey(animasi))
+                          Positioned.fill(child: jejak()),
+                        Positioned(
+                            left: 30,
+                            top: 0,
+                            width: 140,
+                            height: 138,
+                            child: penanda()),
+                      ]),
+                    ),
+                  ]);
+                },
+              ),
+            ),
+          ),
         Positioned(
           top: 0,
           left: 0,
@@ -448,21 +549,9 @@ class _BerandaState extends State<BerandaPage>
                   ),
                   Positioned(
                     left: 14,
-                    bottom: bawah + 16,
+                    bottom: bawah + 36,
                     child: GestureDetector(
                         onTap: widget.onMain, child: const IkonPet()),
-                  ),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: bawah + 2,
-                    child: Center(
-                      child: Text(kreditPeta,
-                          style: TextStyle(
-                              fontSize: 10,
-                              color:
-                                  satelit ? Colors.white : Colors.black54)),
-                    ),
                   ),
                 ],
               ]),
