@@ -135,11 +135,6 @@ jobs:
       - name: LIHAT ERROR
         if: failure()
         run: grep -E -A20 "What went wrong|^lib/.*Error" log.txt || tail -n 60 log.txt
-      - name: LIHAT ERROR DART
-        if: failure()
-        run: |
-          grep -E "lib/.*\.dart:[0-9]+:[0-9]+: Error:" log.txt | head -30 | sed -E 's/^.*(lib\/[^:]+\.dart):([0-9]+):[0-9]+: Error: (.*)$/::error file=\1,line=\2::\3/' || true
-          grep -E "Error:" log.txt | head -30 | while IFS= read -r l; do echo "::error::$l"; done || true
       - name: Pasang cap tetap
         env:
           SANDI: ${{ secrets.KUNCI_SANDI }}
