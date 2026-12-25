@@ -35,3 +35,10 @@ flutter:
   uses-material-design: true
   assets:
     - assets/nonton/
+    - assets/nonton/images/
+    - assets/nonton/screens/beranda/
+    - assets/nonton/screens/pemilih-platform/
+    - assets/nonton/screens/ruang-nonton/
+    - assets/nonton/screens/profil/
+    - assets/nonton/screens/pengaturan/
+    - assets/nonton/screens/wishlist/
