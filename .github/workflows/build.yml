@@ -54,6 +54,61 @@ jobs:
               }
           }
           KOTLIN
+      - name: Pasang penerima share TikTok/IG
+        run: |
+          python3 - <<'PY'
+          p='android/app/src/main/kotlin/com/example/ell_ubill/MainActivity.kt'
+          s=open(p).read()
+          assert 'import android.content.Context' in s, 'import Context tidak ketemu'
+          s=s.replace('import android.content.Context', 'import android.content.Context\nimport android.content.Intent', 1)
+          assert 'class MainActivity : FlutterActivity() {' in s, 'kelas MainActivity tidak ketemu'
+          s=s.replace('class MainActivity : FlutterActivity() {', '''class MainActivity : FlutterActivity() {
+              private var teksShare: String? = null
+              private var kanalShare: MethodChannel? = null
+
+              override fun onNewIntent(intent: Intent) {
+                  super.onNewIntent(intent)
+                  setIntent(intent)
+                  val t = intent.getStringExtra(Intent.EXTRA_TEXT)
+                  if (!t.isNullOrBlank()) {
+                      teksShare = t
+                      kanalShare?.invokeMethod("shareMasuk", t)
+                  }
+              }
+          ''', 1)
+          assert 'super.configureFlutterEngine(flutterEngine)' in s, 'configureFlutterEngine tidak ketemu'
+          s=s.replace('super.configureFlutterEngine(flutterEngine)', '''super.configureFlutterEngine(flutterEngine)
+                  val awal = intent?.getStringExtra(Intent.EXTRA_TEXT)
+                  if (!awal.isNullOrBlank()) teksShare = awal
+                  val share = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "ellubill/share")
+                  kanalShare = share
+                  share.setMethodCallHandler { call, result ->
+                      if (call.method == "ambil") {
+                          result.success(teksShare)
+                          teksShare = null
+                      } else {
+                          result.notImplemented()
+                      }
+                  }''', 1)
+          open(p,'w').write(s)
+          print(s)
+          PY
+      - name: Pasang tombol Bagikan di menu share
+        run: |
+          python3 - <<'PY'
+          p='android/app/src/main/AndroidManifest.xml'
+          s=open(p).read()
+          assert '</activity>' in s, 'tag activity tidak ketemu'
+          tambah='''<intent-filter>
+                  <action android:name="android.intent.action.SEND" />
+                  <category android:name="android.intent.category.DEFAULT" />
+                  <data android:mimeType="text/plain" />
+              </intent-filter>
+              '''
+          s=s.replace('</activity>', tambah+'</activity>', 1)
+          open(p,'w').write(s)
+          print(s)
+          PY
       - name: Pasang kunci Google Maps
         env:
           KUNCI_MAPS: ${{ secrets.KUNCI_MAPS }}

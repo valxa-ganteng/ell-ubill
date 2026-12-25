@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter/services.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:image_picker/image_picker.dart';
@@ -26,6 +27,29 @@ const _cyan = Color(0xFF38BDF8);
 const _hijau = Color(0xFF2ECC71);
 const _ungu = Color(0xFFAA5FFA);
 const _abu = Color(0xFFF6F6F6); // dipakai halaman lain lewat gambar()
+
+// ------------------------------------------------------------------ Bagikan ke aplikasi
+/// Teks/link yang dibagikan dari TikTok/IG/browser ke Ell & Ubill
+/// (intent ACTION_SEND dari Android, lewat MethodChannel 'ellubill/share').
+final ValueNotifier<String?> shareMasuk = ValueNotifier<String?>(null);
+const _kanalShare = MethodChannel('ellubill/share');
+bool _shareTerpasang = false;
+
+/// Pasang penerima share sekali saja (dipanggil dari Home di main.dart).
+/// Sekalian cek share yang datang pas aplikasi baru dibuka dari keadaan mati.
+void pasangShareMasuk() {
+  if (_shareTerpasang) return;
+  _shareTerpasang = true;
+  _kanalShare.setMethodCallHandler((call) async {
+    if (call.method == 'shareMasuk') {
+      final teks = (call.arguments ?? '').toString();
+      if (teks.isNotEmpty) shareMasuk.value = teks;
+    }
+  });
+  _kanalShare.invokeMethod<String>('ambil').then((v) {
+    if (v != null && v.isNotEmpty) shareMasuk.value = v;
+  }).catchError((_) => null);
+}
 
 // ------------------------------------------------------------------ Foto lokal
 // Dipakai juga oleh bagikan.dart & momen.dart — jangan dihapus namanya.
@@ -538,6 +562,51 @@ class _WishlistState extends State<WishlistPage> {
   void initState() {
     super.initState();
     muat();
+    shareMasuk.addListener(_dengarShare);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _dengarShare();
+    });
+  }
+
+  @override
+  void dispose() {
+    shareMasuk.removeListener(_dengarShare);
+    super.dispose();
+  }
+
+  void _dengarShare() {
+    final teks = shareMasuk.value;
+    if (teks == null || teks.isEmpty) return;
+    shareMasuk.value = null;
+    _dariShare(teks);
+  }
+
+  /// Link yang dibagikan dari TikTok/IG: langsung bukakan form yang
+  /// link (dan judul saran dari caption) sudah terisi.
+  Future<void> _dariShare(String teksMentah) async {
+    final link = _bersihLink(teksMentah);
+    if (!link.startsWith('http')) {
+      if (mounted) _snack(context, 'Itu bukan link. Bagikan link videonya ya');
+      return;
+    }
+    var saranJudul = '';
+    for (final baris in teksMentah.split('\n')) {
+      final b = baris.trim();
+      if (b.isNotEmpty && !b.contains('http')) {
+        saranJudul = b;
+        break;
+      }
+    }
+    if (saranJudul.length > 90) saranJudul = saranJudul.substring(0, 90);
+    final hasil = await Navigator.push<Map<String, dynamic>>(
+        context,
+        MaterialPageRoute(
+            builder: (_) =>
+                _FormWishlist(linkAwal: link, judulAwal: saranJudul)));
+    if (hasil == null || !mounted) return;
+    setState(() => wish.add(hasil));
+    simpan();
+    _snack(context, 'Wishlist tersimpan ♥');
   }
 
   Future<void> muat() async {
@@ -1157,7 +1226,12 @@ class _WishlistState extends State<WishlistPage> {
 
 class _FormWishlist extends StatefulWidget {
   final Map<String, dynamic>? lama;
-  const _FormWishlist({this.lama});
+
+  /// Diisi saat datang dari tombol Bagikan TikTok/IG — form langsung
+  /// terisi link-nya dan thumbnail diambil otomatis.
+  final String linkAwal;
+  final String judulAwal;
+  const _FormWishlist({this.lama, this.linkAwal = '', this.judulAwal = ''});
   @override
   State<_FormWishlist> createState() => _FormState();
 }
@@ -1199,6 +1273,17 @@ class _FormState extends State<_FormWishlist> {
       coverLokal = (w['g'] ?? '').toString().isEmpty ? null : (w['g'] ?? '').toString();
       lat = _latW(w);
       lng = _lngW(w);
+    } else if (widget.linkAwal.isNotEmpty) {
+      linkC.text = widget.linkAwal;
+      judulC.text = widget.judulAwal;
+      platNama = _platDariLink(widget.linkAwal).nama;
+      final idYt = _idYoutube(widget.linkAwal);
+      if (idYt != null) {
+        thumbUrl = 'https://i.ytimg.com/vi/$idYt/hqdefault.jpg';
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _ambilOtomatis();
+      });
     }
   }
 
@@ -1415,6 +1500,26 @@ class _FormState extends State<_FormWishlist> {
         padding: EdgeInsets.fromLTRB(
             16, MediaQuery.paddingOf(context).top + 4, 16, 110),
         children: [
+          if (widget.linkAwal.isNotEmpty) ...[
+            Container(
+              padding: const EdgeInsets.all(13),
+              decoration: BoxDecoration(
+                color: _hijau.withAlpha(22),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: _hijau.withAlpha(110)),
+              ),
+              child: const Row(children: [
+                Icon(Icons.share_rounded, size: 17, color: _hijau),
+                SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                      'Dibagikan ke Ell & Ubill ♥ Thumbnail lagi diambil otomatis dari link-nya.',
+                      style: TextStyle(color: Colors.white, fontSize: 12.5, height: 1.4)),
+                ),
+              ]),
+            ),
+            const SizedBox(height: 8),
+          ],
           _labelSeksi('Link Video — Dari Pacar'),
           TextField(
             controller: linkC,

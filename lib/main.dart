@@ -176,7 +176,22 @@ class _HomeState extends State<Home> {
   @override
   void initState() {
     super.initState();
+    // Share dari TikTok/IG: pasang penerima + pindah ke tab Wishlist.
+    pasangShareMasuk();
+    shareMasuk.addListener(_saatShareMasuk);
     muat();
+  }
+
+  void _saatShareMasuk() {
+    final v = shareMasuk.value;
+    if (!mounted || v == null || v.isEmpty) return;
+    if (tab != 2) setState(() => tab = 2);
+  }
+
+  @override
+  void dispose() {
+    shareMasuk.removeListener(_saatShareMasuk);
+    super.dispose();
   }
 
   Future<void> muat() async {
