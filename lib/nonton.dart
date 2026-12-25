@@ -16,7 +16,8 @@ class _NontonPageState extends State<NontonPage> {
     super.initState();
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..loadFlutterAsset('assets/nonton/beranda_ell_ubill.html');
+      ..setBackgroundColor(const Color(0xFF0A0A0A))
+      ..loadFlutterAsset('assets/nonton/screens/beranda/Beranda.html');
   }
 
   @override
