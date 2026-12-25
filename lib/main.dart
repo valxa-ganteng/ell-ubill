@@ -275,7 +275,8 @@ class _HomeState extends State<Home> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: tab == 0 || tab == 1 ? null : AppBar(title: const Text('Ell & Ubill')),
+        // Tab Kita, Nonton, dan Wishlist punya kepala sendiri (bebas status bar).
+        appBar: tab == 3 ? AppBar(title: const Text('Ell & Ubill')) : null,
         body: prefs == null
             ? const Center(child: CircularProgressIndicator())
             : [
