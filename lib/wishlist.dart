@@ -30,7 +30,7 @@ const _abu = Color(0xFFF6F6F6); // dipakai halaman lain lewat gambar()
 // ------------------------------------------------------------------ Foto lokal
 // Dipakai juga oleh bagikan.dart & momen.dart — jangan dihapus namanya.
 
-Future<String?> _salinFoto(XFile x) async {
+Future<String> _salinFoto(XFile x) async {
   final dir = await getApplicationDocumentsDirectory();
   final tujuan = '${dir.path}/${DateTime.now().microsecondsSinceEpoch}.jpg';
   await File(x.path).copy(tujuan);
@@ -152,7 +152,7 @@ String _bersihLink(String teks) {
 int _angka(Object? v, [int awal = 0]) => v is num ? v.toInt() : awal;
 
 const _bulan = [
-  'Jan', 'Feb', 'Mar', 'Agu', 'Apr', 'Mei', 'Jun',
+  'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
   'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'
 ];
 
@@ -353,7 +353,9 @@ Future<({double lat, double lng})?> _koordinatDariRedirect(String linkMentah) as
     final req = await client.getUrl(u).timeout(const Duration(seconds: 10));
     req.headers.set('User-Agent', 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36');
     final resp = await req.close().timeout(const Duration(seconds: 12));
-    await resp.drain<void>().catchError((_) {});
+    try {
+      await resp.drain<void>();
+    } catch (_) {}
     for (final r in resp.redirects.reversed) {
       final titik = _koordinatDariTeks(r.location.toString());
       if (titik != null) return titik;
@@ -905,7 +907,6 @@ class _WishlistState extends State<WishlistPage> {
 
   Widget _chipKategori(String nama, IconData ikon, Color warna) {
     final aktif = kat == nama;
-at == nama;
     return GestureDetector(
       onTap: () => setState(() => kat = nama),
       child: Container(
@@ -1612,10 +1613,10 @@ class _FormState extends State<_FormWishlist> {
 
 /// Lencana platform di pratinjau cover form (ikon mengikuti link yang ditempel).
 class _LencanaCover extends StatelessWidget {
-  const _LencanaCover();
+  final _Plat plat;
+  const _LencanaCover(this.plat);
   @override
   Widget build(BuildContext context) {
-    // Sengaja statis di sini; platform terpilih tampil di judul tombol simpan.
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
@@ -1623,11 +1624,11 @@ class _LencanaCover extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: const Color(0x33FFFFFF)),
       ),
-      child: const Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(Icons.photo_outlined, size: 13, color: Colors.white),
-        SizedBox(width: 5),
-        Text('Cover wishlist',
-            style: TextStyle(
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(plat.ikon, size: 13, color: plat.warna),
+        const SizedBox(width: 5),
+        Text(plat.nama,
+            style: const TextStyle(
                 color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
       ]),
     );
@@ -1899,13 +1900,6 @@ class _DetailState extends State<_DetailWishlist> {
       builder: (c) => SafeArea(
         top: false,
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const ListTile(
-            leading: Icon(Icons.photo_library_outlined, color: _rose),
-            title: Text('Pilih dari Galeri',
-                style: TextStyle(color: Colors.white)),
-            subtitle: Text('Bisa banyak foto sekaligus',
-                style: TextStyle(color: _t2, fontSize: 12)),
-          ),
           ListTile(
             leading: const Icon(Icons.photo_library_outlined, color: _rose),
             title: const Text('Pilih dari Galeri',
@@ -1932,7 +1926,7 @@ class _DetailState extends State<_DetailWishlist> {
   }
 
   Future<void> _lihatFoto(String path) async {
-    await showDialog<void>(
+    await showDialog<String?>(
       context: context,
       builder: (d) => Dialog(
         backgroundColor: Colors.black,
