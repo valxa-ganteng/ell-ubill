@@ -16,4 +16,11 @@ class _NontonPageState extends State<NontonPage> {
     super.initState();
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      
+      ..loadFlutterAsset('assets/nonton/beranda_ell_ubill.html');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return WebViewWidget(controller: _controller);
+  }
+}
