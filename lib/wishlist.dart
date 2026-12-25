@@ -1,6 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter/services.dart';
@@ -11,21 +11,23 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 // ------------------------------------------------------------------ Warna
-// Tema gelap sama seperti Tab Nonton: permukaan #0A0A0A, kartu #1C1C22,
-// aksen rose. Wishlist dibuat khusus buat nyimpen video kiriman pacar
-// (TikTok / IG / YouTube dll) lengkap thumbnail, peta, kategori, dan
+// Tema vintage kertas krem: permukaan #F3E9D7, kartu ivory, tinta cokelat,
+// aksen terracotta. Wishlist buat nyimpen video kiriman pacar
+// (TikTok / IG / YouTube dll) lengkap sampul, peta, kategori, dan
 // galeri foto kenangan di tiap tempat.
 
-const _bg = Color(0xFF0A0A0A);
-const _kartu = Color(0xFF1C1C22);
-const _kartu2 = Color(0xFF262626);
-const _garis = Color(0xFF27272F);
-const _t2 = Color(0xFFA1A1AA);
-const _rose = Color(0xFFFF4D8D);
-const _amber = Color(0xFFFF9F43);
-const _cyan = Color(0xFF38BDF8);
-const _hijau = Color(0xFF2ECC71);
-const _ungu = Color(0xFFAA5FFA);
+const _bg = Color(0xFFF3E9D7);
+const _kartu = Color(0xFFFFFBF0);
+const _kartu2 = Color(0xFFEAD9C2);
+const _garis = Color(0xFFD9C1A3);
+const _tinta = Color(0xFF40302A);
+const _tinta2 = Color(0xFF6E584B);
+const _t2 = Color(0xFF8C6F5A);
+const _rose = Color(0xFFC1664B);
+const _amber = Color(0xFFD9A03F);
+const _cyan = Color(0xFF7E9C96);
+const _hijau = Color(0xFF7A8450);
+const _ungu = Color(0xFF9878A8);
 const _abu = Color(0xFFF6F6F6); // dipakai halaman lain lewat gambar()
 
 // ------------------------------------------------------------------ Bagikan ke aplikasi
@@ -104,17 +106,17 @@ class _Kat {
 }
 
 const _semuaKat = <_Kat>[
-  _Kat('Kuliner', Icons.restaurant_rounded, Color(0xFFFF9F43)),
+  _Kat('Kuliner', Icons.restaurant_rounded, Color(0xFFCE7A45)),
   _Kat('Cafe Estetik', Icons.local_cafe_rounded, Color(0xFFC98A5B)),
-  _Kat('Pantai', Icons.beach_access_rounded, Color(0xFF38BDF8)),
-  _Kat('Gunung & Alam', Icons.landscape_rounded, Color(0xFF2ECC71)),
-  _Kat('Kota & Jalan-jalan', Icons.location_city_rounded, Color(0xFFAA5FFA)),
-  _Kat('Taman', Icons.park_rounded, Color(0xFF7ED957)),
-  _Kat('Museum & Budaya', Icons.museum_rounded, Color(0xFFE8C872)),
-  _Kat('Belanja', Icons.shopping_bag_rounded, Color(0xFFFF4D8D)),
-  _Kat('Hiburan', Icons.movie_rounded, Color(0xFFFF6B6B)),
-  _Kat('Staycation', Icons.hotel_rounded, Color(0xFF6BC5FF)),
-  _Kat('Lainnya', Icons.favorite_rounded, Color(0xFFFF4D8D)),
+  _Kat('Pantai', Icons.beach_access_rounded, Color(0xFF7FA3A1)),
+  _Kat('Gunung & Alam', Icons.landscape_rounded, Color(0xFF7A8450)),
+  _Kat('Kota & Jalan-jalan', Icons.location_city_rounded, Color(0xFF9878A8)),
+  _Kat('Taman', Icons.park_rounded, Color(0xFF8A9A5B)),
+  _Kat('Museum & Budaya', Icons.museum_rounded, Color(0xFFB08D3E)),
+  _Kat('Belanja', Icons.shopping_bag_rounded, Color(0xFFC1664B)),
+  _Kat('Hiburan', Icons.movie_rounded, Color(0xFFB85C5C)),
+  _Kat('Staycation', Icons.hotel_rounded, Color(0xFF8FA6B8)),
+  _Kat('Lainnya', Icons.favorite_rounded, Color(0xFFC1664B)),
 ];
 
 _Kat _katDari(dynamic nama) => _semuaKat.firstWhere(
@@ -131,12 +133,12 @@ class _Plat {
   const _Plat(this.nama, this.ikon, this.warna);
 }
 
-const _platTikTok = _Plat('TikTok', Icons.music_note_rounded, Color(0xFF25F4EE));
+const _platTikTok = _Plat('TikTok', Icons.music_note_rounded, Color(0xFF63C7C2));
 const _platIg =
-    _Plat('Instagram', Icons.camera_alt_rounded, Color(0xFFFF4D8D));
-const _platYt = _Plat('YouTube', Icons.play_circle_rounded, Color(0xFFFF3B30));
-const _platMaps = _Plat('Google Maps', Icons.place_rounded, Color(0xFF2ECC71));
-const _platWeb = _Plat('Web', Icons.language_rounded, Color(0xFFA1A1AA));
+    _Plat('Instagram', Icons.camera_alt_rounded, Color(0xFFE8A07D));
+const _platYt = _Plat('YouTube', Icons.play_circle_rounded, Color(0xFFD96C5F));
+const _platMaps = _Plat('Google Maps', Icons.place_rounded, Color(0xFFA8B97F));
+const _platWeb = _Plat('Web', Icons.language_rounded, Color(0xFFC9B18C));
 
 _Plat _platDariLink(String link) {
   final u = Uri.tryParse(link.toLowerCase());
@@ -190,7 +192,7 @@ void _snack(BuildContext c, String pesan) {
   ScaffoldMessenger.of(c)
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
-      content: Text(pesan),
+      content: Text(pesan, style: const TextStyle(color: _tinta)),
       backgroundColor: _kartu2,
       behavior: SnackBarBehavior.floating,
       shape: RoundedRectangleBorder(
@@ -447,7 +449,7 @@ Widget _bintangBaris(int nilai, {double ukuran = 16, Function(int)? pilih}) {
           child: Icon(
             i <= nilai ? Icons.star_rounded : Icons.star_border_rounded,
             size: ukuran,
-            color: i <= nilai ? _amber : const Color(0xFF4A4A55),
+            color: i <= nilai ? _amber : const Color(0xFFD3BFA4),
           ),
         ),
       ),
@@ -515,7 +517,7 @@ InputDecoration _dekorasi(String label, String hint, {Widget? suffix, IconData? 
       labelText: label,
       labelStyle: const TextStyle(color: _t2, fontSize: 13),
       hintText: hint,
-      hintStyle: const TextStyle(color: Color(0xFF6E6E78), fontSize: 13),
+      hintStyle: const TextStyle(color: Color(0xFFAE8F73), fontSize: 13),
       filled: true,
       fillColor: _kartu,
       prefixIcon: ikon == null ? null : Icon(ikon, color: _t2, size: 20),
@@ -555,8 +557,6 @@ class _WishlistState extends State<WishlistPage> {
   String status = 'Semua'; // Semua | Mau | Sudah | Favorit
   String kat = 'Semua';
   String cari = '';
-  int urut = 0; // 0 Terbaru, 1 Rating, 2 Nama
-  static const _labelUrut = ['Terbaru', 'Rating tertinggi', 'Nama A–Z'];
 
   @override
   void initState() {
@@ -606,7 +606,6 @@ class _WishlistState extends State<WishlistPage> {
     if (hasil == null || !mounted) return;
     setState(() => wish.add(hasil));
     simpan();
-    _snack(context, 'Wishlist tersimpan ♥');
   }
 
   Future<void> muat() async {
@@ -645,15 +644,7 @@ class _WishlistState extends State<WishlistPage> {
               .toLowerCase();
       return gabung.contains(q);
     }).toList();
-    if (urut == 0) {
-      return hasil.reversed.toList();
-    } else if (urut == 1) {
-      hasil.sort((a, b) => _angka(b['r']).compareTo(_angka(a['r'])));
-    } else {
-      hasil.sort((a, b) =>
-          (a['t'] ?? '').toString().compareTo((b['t'] ?? '').toString()));
-    }
-    return hasil;
+    return hasil.reversed.toList();
   }
 
   Future<void> buka(Map<String, dynamic> w) async {
@@ -676,64 +667,8 @@ class _WishlistState extends State<WishlistPage> {
     if (hasil == null || !mounted) return;
     setState(() => wish.add(hasil));
     simpan();
-    _snack(context, 'Wishlist tersimpan. Tinggal buka pas mau jalan ♥');
   }
 
-  void acak([Map<String, dynamic>? kecuali]) {
-    var sisa = wish.where((w) => w['ok'] != true).toList();
-    if (sisa.isEmpty) sisa = List.of(wish);
-    if (sisa.isEmpty) {
-      _snack(context, 'Belum ada wishlist. Tambah dulu ya ♥');
-      return;
-    }
-    if (kecuali != null && sisa.length > 1) {
-      sisa = sisa.where((w) => !identical(w, kecuali)).toList();
-    }
-    final w = sisa[Random().nextInt(sisa.length)];
-    showDialog(
-      context: context,
-      builder: (c) => AlertDialog(
-        backgroundColor: _kartu,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: const Text('Ke sini yuk!',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: SizedBox(height: 150, width: double.infinity, child: _sampul(w)),
-          ),
-          const SizedBox(height: 12),
-          Text((w['t'] ?? '').toString(),
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                  color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700)),
-          if ((w['tempat'] ?? '').toString().isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text((w['tempat'] ?? '').toString(),
-                style: const TextStyle(color: _t2, fontSize: 13)),
-          ],
-        ]),
-        actions: [
-          TextButton(
-              onPressed: () {
-                Navigator.pop(c);
-                acak(w);
-              },
-              child: const Text('Acak Lagi', style: TextStyle(color: _t2))),
-          TextButton(
-              onPressed: () => Navigator.pop(c),
-              child: const Text('Tutup', style: TextStyle(color: _t2))),
-          FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: _rose),
-              onPressed: () {
-                Navigator.pop(c);
-                buka(w);
-              },
-              child: const Text('Lihat Tempatnya')),
-        ],
-      ),
-    );
-  }
 
   Future<void> aksiCepat(Map<String, dynamic> w) async {
     final sudah = w['ok'] == true;
@@ -749,7 +684,7 @@ class _WishlistState extends State<WishlistPage> {
           ListTile(
             leading: Icon(_platWishlist(w).ikon, color: _platWishlist(w).warna),
             title: Text('Buka video ${_platWishlist(w).nama}',
-                style: const TextStyle(color: Colors.white)),
+                style: const TextStyle(color: _tinta)),
             onTap: () {
               Navigator.pop(c);
               _bukaUrl(context, (w['link'] ?? '').toString(),
@@ -759,7 +694,7 @@ class _WishlistState extends State<WishlistPage> {
           ListTile(
             leading: const Icon(Icons.place_rounded, color: _hijau),
             title: const Text('Buka di Google Maps',
-                style: TextStyle(color: Colors.white)),
+                style: TextStyle(color: _tinta)),
             onTap: () {
               Navigator.pop(c);
               _bukaUrl(context, _urlMapsUntuk(w),
@@ -770,7 +705,7 @@ class _WishlistState extends State<WishlistPage> {
             leading: Icon(fav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
                 color: _rose),
             title: Text(fav ? 'Hapus dari Favorit' : 'Jadikan Favorit',
-                style: const TextStyle(color: Colors.white)),
+                style: const TextStyle(color: _tinta)),
             onTap: () {
               Navigator.pop(c);
               setState(() => w['fav'] = !fav);
@@ -781,7 +716,7 @@ class _WishlistState extends State<WishlistPage> {
             leading: Icon(sudah ? Icons.refresh_rounded : Icons.check_circle_rounded,
                 color: sudah ? _amber : _hijau),
             title: Text(sudah ? 'Tandai Belum ke Sana' : 'Tandai Sudah ke Sana',
-                style: const TextStyle(color: Colors.white)),
+                style: const TextStyle(color: _tinta)),
             onTap: () {
               Navigator.pop(c);
               setState(() {
@@ -793,9 +728,9 @@ class _WishlistState extends State<WishlistPage> {
             },
           ),
           ListTile(
-            leading: const Icon(Icons.delete_outline_rounded, color: Color(0xFFFF5449)),
+            leading: const Icon(Icons.delete_outline_rounded, color: Color(0xFFB84A39)),
             title: const Text('Hapus Wishlist',
-                style: TextStyle(color: Color(0xFFFF5449))),
+                style: TextStyle(color: Color(0xFFB84A39))),
             onTap: () async {
               Navigator.pop(c);
               final ya = await showDialog<bool>(
@@ -803,7 +738,7 @@ class _WishlistState extends State<WishlistPage> {
                 builder: (d) => AlertDialog(
                   backgroundColor: _kartu,
                   title: const Text('Hapus wishlist ini?',
-                      style: TextStyle(color: Colors.white)),
+                      style: TextStyle(color: _tinta)),
                   content: Text((w['t'] ?? '').toString(),
                       style: const TextStyle(color: _t2)),
                   actions: [
@@ -812,7 +747,7 @@ class _WishlistState extends State<WishlistPage> {
                         child: const Text('Batal', style: TextStyle(color: _t2))),
                     FilledButton(
                         style: FilledButton.styleFrom(
-                            backgroundColor: const Color(0xFFFF5449)),
+                            backgroundColor: const Color(0xFFB84A39)),
                         onPressed: () => Navigator.pop(d, true),
                         child: const Text('Hapus')),
                   ],
@@ -841,6 +776,10 @@ class _WishlistState extends State<WishlistPage> {
         color: _kartu,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(color: _garis),
+        boxShadow: const [
+          BoxShadow(
+              color: Color(0x338A6D4F), blurRadius: 12, offset: Offset(0, 4)),
+        ],
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -924,7 +863,7 @@ class _WishlistState extends State<WishlistPage> {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                      color: Colors.white,
+                      color: _tinta,
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
                       height: 1.25)),
@@ -943,7 +882,7 @@ class _WishlistState extends State<WishlistPage> {
               _angka(w['r']) > 0
                   ? _bintangBaris(_angka(w['r']), ukuran: 14)
                   : const Text('Belum dinilai',
-                      style: TextStyle(color: Color(0xFF6E6E78), fontSize: 11)),
+                      style: TextStyle(color: Color(0xFFAE8F73), fontSize: 11)),
             ]),
           ),
         ]),
@@ -991,7 +930,7 @@ class _WishlistState extends State<WishlistPage> {
           const SizedBox(width: 6),
           Text(nama,
               style: TextStyle(
-                  color: aktif ? Colors.white : Colors.white70,
+                  color: aktif ? Colors.white : _tinta2,
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700)),
         ]),
@@ -1016,10 +955,10 @@ class _WishlistState extends State<WishlistPage> {
             const SizedBox(height: 18),
             const Text('Belum ada wishlist',
                 style: TextStyle(
-                    color: Colors.white, fontSize: 19, fontWeight: FontWeight.w800)),
+                    color: _tinta, fontSize: 19, fontWeight: FontWeight.w800)),
             const SizedBox(height: 8),
             const Text(
-                'Tempel link TikTok atau IG kiriman sayang kamu di sini.\nThumbnail dan petanya kami rapihkan otomatis.',
+                'Tempel link TikTok atau IG kiriman sayang kamu di sini.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: _t2, fontSize: 13, height: 1.5)),
             const SizedBox(height: 20),
@@ -1055,75 +994,6 @@ class _WishlistState extends State<WishlistPage> {
           padding: EdgeInsets.fromLTRB(
               16, MediaQuery.paddingOf(context).top + 14, 16, 0),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-                decoration: BoxDecoration(
-                  color: _rose.withAlpha(26),
-                  borderRadius: BorderRadius.circular(30),
-                  border: Border.all(color: _rose.withAlpha(110)),
-                ),
-                child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.favorite_rounded, size: 13, color: _rose),
-                  SizedBox(width: 6),
-                  Text('WISHLIST BERDUA',
-                      style: TextStyle(
-                          color: _rose,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1.3)),
-                ]),
-              ),
-              const Spacer(),
-              GestureDetector(
-                onTap: () => setState(() => urut = (urut + 1) % 3),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: _kartu,
-                    borderRadius: BorderRadius.circular(30),
-                    border: Border.all(color: _garis),
-                  ),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    const Icon(Icons.swap_vert_rounded, size: 15, color: _t2),
-                    const SizedBox(width: 5),
-                    Text(_labelUrut[urut],
-                        style: const TextStyle(
-                            color: Colors.white70,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700)),
-                  ]),
-                ),
-              ),
-              const SizedBox(width: 8),
-              GestureDetector(
-                onTap: () => acak(),
-                child: Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: _kartu,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: _garis),
-                  ),
-                  child: const Icon(Icons.auto_awesome_rounded,
-                      size: 17, color: _amber),
-                ),
-              ),
-            ]),
-            const SizedBox(height: 14),
-            const Text('Tempat Impian Kita',
-                style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 27,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -0.3)),
-            const SizedBox(height: 5),
-            const Text(
-                'Video kiriman sayang, tersimpan rapih di sini —\ntinggal buka, langsung gas jalan.',
-                style: TextStyle(color: _t2, fontSize: 13, height: 1.45)),
-            const SizedBox(height: 14),
             Container(
               height: 48,
               padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -1137,11 +1007,11 @@ class _WishlistState extends State<WishlistPage> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: TextField(
-                    style: const TextStyle(color: Colors.white, fontSize: 14),
+                    style: const TextStyle(color: _tinta, fontSize: 14),
                     decoration: const InputDecoration(
                       border: InputBorder.none,
                       hintText: 'Cari judul, tempat, atau catatan...',
-                      hintStyle: TextStyle(color: Color(0xFF6E6E78), fontSize: 13.5),
+                      hintStyle: TextStyle(color: Color(0xFFAE8F73), fontSize: 13.5),
                     ),
                     onChanged: (v) => setState(() => cari = v),
                   ),
@@ -1193,7 +1063,7 @@ class _WishlistState extends State<WishlistPage> {
                           const SizedBox(height: 12),
                           const Text('Tidak ada yang cocok',
                               style: TextStyle(
-                                  color: Colors.white,
+                                  color: _tinta,
                                   fontSize: 17,
                                   fontWeight: FontWeight.w800)),
                           const SizedBox(height: 6),
@@ -1248,6 +1118,7 @@ class _FormState extends State<_FormWishlist> {
   String kat = 'Lainnya';
   bool fav = false;
   bool mengambil = false;
+  Timer? _timerThumb;
   String platNama = 'Web';
   String thumbUrl = '';
   String? coverLokal;
@@ -1289,6 +1160,7 @@ class _FormState extends State<_FormWishlist> {
 
   @override
   void dispose() {
+    _timerThumb?.cancel();
     for (final c in [linkC, judulC, tempatC, alamatC, mapsC, catatanC, budgetC]) {
       c.dispose();
     }
@@ -1305,6 +1177,12 @@ class _FormState extends State<_FormWishlist> {
         setState(() => thumbUrl = 'https://i.ytimg.com/vi/$id/hqdefault.jpg');
       }
     }
+    _timerThumb?.cancel();
+    if (link.startsWith('http')) {
+      _timerThumb = Timer(const Duration(milliseconds: 800), () {
+        if (mounted && coverLokal == null) _ambilOtomatis();
+      });
+    }
   }
 
   Future<void> _tempelClipboard() async {
@@ -1316,15 +1194,12 @@ class _FormState extends State<_FormWishlist> {
     }
     linkC.text = _bersihLink(teks);
     _linkBerubah(linkC.text);
-    if (mounted) _snack(context, 'Link ditempel. Tekan "Ambil Thumbnail"');
   }
 
   Future<void> _ambilOtomatis() async {
+    if (mengambil) return;
     final link = _bersihLink(linkC.text);
-    if (!link.startsWith('http')) {
-      _snack(context, 'Tempel link TikTok / IG / YouTube dulu ya');
-      return;
-    }
+    if (!link.startsWith('http')) return;
     setState(() => mengambil = true);
     final hasil = await _metaDariLink(link);
     if (!mounted) return;
@@ -1336,8 +1211,6 @@ class _FormState extends State<_FormWishlist> {
         judulC.text = hasil.judul!;
       }
     });
-    _snack(context,
-        hasil.thumb != null ? 'Thumbnail berhasil diambil ♥' : 'Otomatis gagal — pilih cover dari galeri ya');
   }
 
   Future<void> _pilihCover() async {
@@ -1386,6 +1259,11 @@ class _FormState extends State<_FormWishlist> {
       return;
     }
     final link = _bersihLink(linkC.text);
+    if (coverLokal == null && thumbUrl.isEmpty && link.startsWith('http')) {
+      final meta = await _metaDariLink(link);
+      if (meta.thumb != null && meta.thumb!.isNotEmpty) thumbUrl = meta.thumb!;
+      if (!mounted) return;
+    }
     // Coba cari koordinat dari link maps kalau belum dipilih manual.
     if (lat == null) {
       var titik = _koordinatDariTeks(mapsC.text);
@@ -1483,47 +1361,19 @@ class _FormState extends State<_FormWishlist> {
       backgroundColor: _bg,
       appBar: AppBar(
         backgroundColor: _bg,
-        foregroundColor: Colors.white,
+        foregroundColor: _tinta,
         elevation: 0,
         title: Text(edit ? 'Ubah Wishlist' : 'Tambah Wishlist',
             style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
-        actions: [
-          IconButton(
-            tooltip: 'Favorit',
-            icon: Icon(fav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                color: fav ? _rose : _t2),
-            onPressed: () => setState(() => fav = !fav),
-          ),
-        ],
       ),
       body: ListView(
         padding: EdgeInsets.fromLTRB(
             16, MediaQuery.paddingOf(context).top + 4, 16, 110),
         children: [
-          if (widget.linkAwal.isNotEmpty) ...[
-            Container(
-              padding: const EdgeInsets.all(13),
-              decoration: BoxDecoration(
-                color: _hijau.withAlpha(22),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: _hijau.withAlpha(110)),
-              ),
-              child: const Row(children: [
-                Icon(Icons.share_rounded, size: 17, color: _hijau),
-                SizedBox(width: 9),
-                Expanded(
-                  child: Text(
-                      'Dibagikan ke Ell & Ubill ♥ Thumbnail lagi diambil otomatis dari link-nya.',
-                      style: TextStyle(color: Colors.white, fontSize: 12.5, height: 1.4)),
-                ),
-              ]),
-            ),
-            const SizedBox(height: 8),
-          ],
           _labelSeksi('Link Video — Dari Pacar'),
           TextField(
             controller: linkC,
-            style: const TextStyle(color: Colors.white),
+            style: const TextStyle(color: _tinta),
             decoration: _dekorasi('Link TikTok / IG / YouTube / dll',
                 'Tempel link videonya di sini...',
                 ikon: Icons.link_rounded,
@@ -1535,66 +1385,38 @@ class _FormState extends State<_FormWishlist> {
             onChanged: _linkBerubah,
           ),
           const SizedBox(height: 10),
-          Row(children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: mengambil ? null : _ambilOtomatis,
-                icon: mengambil
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: _rose))
-                    : const Icon(Icons.auto_awesome_rounded, size: 17),
-                label: Text(mengambil ? 'Mengambil...' : 'Ambil Thumbnail Otomatis'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: _rose,
-                  side: const BorderSide(color: _rose),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14)),
-                ),
-              ),
+          OutlinedButton.icon(
+            onPressed: _pilihCover,
+            icon: const Icon(Icons.photo_library_outlined, size: 17),
+            label: const Text('Cover dari Galeri'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: _tinta2,
+              side: const BorderSide(color: _garis),
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14)),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: _pilihCover,
-                icon: const Icon(Icons.photo_library_outlined, size: 17),
-                label: const Text('Cover dari Galeri'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.white70,
-                  side: const BorderSide(color: _garis),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14)),
-                ),
-              ),
-            ),
-          ]),
-          const SizedBox(height: 8),
-          const Text(
-              'Thumbnail TikTok/IG/YouTube kami ambil otomatis dari link-nya. Kalau gagal, pilih screenshot videonya dari galeri.',
-              style: TextStyle(color: _t2, fontSize: 12, height: 1.45)),
+          ),
           const SizedBox(height: 14),
           _pratinjauCover(),
           _labelSeksi('Judul & Tempat'),
           TextField(
             controller: judulC,
-            style: const TextStyle(color: Colors.white),
+            style: const TextStyle(color: _tinta),
             decoration: _dekorasi('Judul', 'cth: Cafe di atas bukit viral di TikTok',
                 ikon: Icons.title_rounded),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: tempatC,
-            style: const TextStyle(color: Colors.white),
+            style: const TextStyle(color: _tinta),
             decoration: _dekorasi('Nama tempat', 'cth: Kopi Senja Dago',
                 ikon: Icons.place_outlined),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: alamatC,
-            style: const TextStyle(color: Colors.white),
+            style: const TextStyle(color: _tinta),
             decoration: _dekorasi('Alamat / patokan', 'cth: Jl. Dago no. 12, Bandung',
                 ikon: Icons.location_on_outlined),
           ),
@@ -1619,7 +1441,7 @@ class _FormState extends State<_FormWishlist> {
                     const SizedBox(width: 6),
                     Text(k.nama,
                         style: TextStyle(
-                            color: kat == k.nama ? Colors.white : Colors.white70,
+                            color: kat == k.nama ? Colors.white : _tinta2,
                             fontSize: 12.5,
                             fontWeight: FontWeight.w700)),
                   ]),
@@ -1629,7 +1451,7 @@ class _FormState extends State<_FormWishlist> {
           _labelSeksi('Peta Lokasi'),
           TextField(
             controller: mapsC,
-            style: const TextStyle(color: Colors.white),
+            style: const TextStyle(color: _tinta),
             decoration: _dekorasi('Link Google Maps', 'Tempel link maps-nya di sini...',
                 ikon: Icons.map_outlined),
           ),
@@ -1656,7 +1478,7 @@ class _FormState extends State<_FormWishlist> {
                 icon: const Icon(Icons.link_rounded, size: 17),
                 label: const Text('Deteksi dari Link'),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.white70,
+                  foregroundColor: _tinta2,
                   side: const BorderSide(color: _garis),
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   shape: RoundedRectangleBorder(
@@ -1677,7 +1499,7 @@ class _FormState extends State<_FormWishlist> {
           _labelSeksi('Lainnya'),
           TextField(
             controller: budgetC,
-            style: const TextStyle(color: Colors.white),
+            style: const TextStyle(color: _tinta),
             decoration: _dekorasi('Estimasi budget (opsional)',
                 'cth: ± Rp150rb/orang',
                 ikon: Icons.payments_outlined),
@@ -1687,7 +1509,7 @@ class _FormState extends State<_FormWishlist> {
             controller: catatanC,
             minLines: 3,
             maxLines: 5,
-            style: const TextStyle(color: Colors.white),
+            style: const TextStyle(color: _tinta),
             decoration: _dekorasi('Catatan berdua',
                 'Kenapa pengen ke sini? Yang dikirim dia pas kapan?',
                 ikon: Icons.sticky_note_2_outlined),
@@ -1698,17 +1520,17 @@ class _FormState extends State<_FormWishlist> {
         top: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-          child: FilledButton.icon(
+          child: FilledButton(
             onPressed: _simpan,
-            icon: const Icon(Icons.favorite_rounded, size: 18),
-            label: Text(edit ? 'Simpan Perubahan' : 'Simpan Wishlist',
-                style: const TextStyle(fontWeight: FontWeight.w800)),
             style: FilledButton.styleFrom(
               backgroundColor: _rose,
-              minimumSize: const Size.fromHeight(54),
+              foregroundColor: const Color(0xFFFFFBF0),
+              minimumSize: const Size.fromHeight(50),
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16)),
+                  borderRadius: BorderRadius.circular(14)),
             ),
+            child: Text(edit ? 'Simpan Perubahan' : 'Simpan',
+                style: const TextStyle(fontWeight: FontWeight.w800)),
           ),
         ),
       ),
@@ -1742,16 +1564,17 @@ class _LencanaCover extends StatelessWidget {
 
 // ================================================================== PEMILIH TITIK PETA
 
-const _gayaPetaGelap = '''
+const _gayaPetaVintage = '''
 [
-  {"elementType":"geometry","stylers":[{"color":"#1b1b22"}]},
-  {"elementType":"labels.text.fill","stylers":[{"color":"#a1a1aa"}]},
-  {"elementType":"labels.text.stroke","stylers":[{"color":"#1b1b22"}]},
-  {"featureType":"road","elementType":"geometry","stylers":[{"color":"#2e2e3a"}]},
-  {"featureType":"road","elementType":"labels.text.fill","stylers":[{"color":"#c9c9d1"}]},
-  {"featureType":"water","elementType":"geometry","stylers":[{"color":"#141229"}]},
-  {"featureType":"poi","elementType":"geometry","stylers":[{"color":"#23232e"}]},
-  {"featureType":"transit","elementType":"geometry","stylers":[{"color":"#23232e"}]}
+  {"elementType":"geometry","stylers":[{"color":"#f3ead8"}]},
+  {"elementType":"labels.text.fill","stylers":[{"color":"#8a7360"}]},
+  {"elementType":"labels.text.stroke","stylers":[{"color":"#f3ead8"}]},
+  {"featureType":"road","elementType":"geometry","stylers":[{"color":"#fffaf0"}]},
+  {"featureType":"road","elementType":"labels.text.fill","stylers":[{"color":"#96765c"}]},
+  {"featureType":"water","elementType":"geometry","stylers":[{"color":"#c4d2c6"}]},
+  {"featureType":"poi","elementType":"geometry","stylers":[{"color":"#e9dfc7"}]},
+  {"featureType":"transit","elementType":"geometry","stylers":[{"color":"#e9dfc7"}]},
+  {"featureType":"landscape.man_made","elementType":"geometry","stylers":[{"color":"#efe3cb"}]}
 ]
 ''';
 
@@ -1817,7 +1640,7 @@ class _PemilihState extends State<_PemilihTitik> {
       backgroundColor: _bg,
       appBar: AppBar(
         backgroundColor: _bg,
-        foregroundColor: Colors.white,
+        foregroundColor: _tinta,
         elevation: 0,
         title: const Text('Pilih Titik di Peta',
             style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
@@ -1827,7 +1650,7 @@ class _PemilihState extends State<_PemilihTitik> {
           child: Stack(children: [
             GoogleMap(
               initialCameraPosition: CameraPosition(target: widget.awal, zoom: 16),
-              style: _gayaPetaGelap,
+              style: _gayaPetaVintage,
               zoomControlsEnabled: false,
               mapToolbarEnabled: false,
               myLocationButtonEnabled: false,
@@ -1872,7 +1695,7 @@ class _PemilihState extends State<_PemilihTitik> {
               TextField(
                 textInputAction: TextInputAction.search,
                 onSubmitted: cari,
-                style: const TextStyle(color: Colors.white),
+                style: const TextStyle(color: _tinta),
                 decoration: _dekorasi('Cari tempat atau alamat',
                     'cth: Kopi Senja Dago, Bandung',
                     ikon: Icons.search_rounded),
@@ -1972,13 +1795,13 @@ class _DetailState extends State<_DetailWishlist> {
         backgroundColor: _kartu,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Text('Catatan Berdua',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+            style: TextStyle(color: _tinta, fontWeight: FontWeight.w800)),
         content: TextField(
           controller: c,
           autofocus: true,
           minLines: 3,
           maxLines: 5,
-          style: const TextStyle(color: Colors.white),
+          style: const TextStyle(color: _tinta),
           decoration: _dekorasi('Catatan', 'Tulis kenapa pengen ke sini...'),
         ),
         actions: [
@@ -2008,7 +1831,7 @@ class _DetailState extends State<_DetailWishlist> {
           ListTile(
             leading: const Icon(Icons.photo_library_outlined, color: _rose),
             title: const Text('Pilih dari Galeri',
-                style: TextStyle(color: Colors.white)),
+                style: TextStyle(color: _tinta)),
             subtitle: const Text('Bisa banyak foto sekaligus',
                 style: TextStyle(color: _t2, fontSize: 12)),
             onTap: () => Navigator.pop(c, ImageSource.gallery),
@@ -2016,7 +1839,7 @@ class _DetailState extends State<_DetailWishlist> {
           ListTile(
             leading: const Icon(Icons.camera_alt_rounded, color: _cyan),
             title: const Text('Ambil Foto Baru',
-                style: TextStyle(color: Colors.white)),
+                style: TextStyle(color: _tinta)),
             onTap: () => Navigator.pop(c, ImageSource.camera),
           ),
           const SizedBox(height: 8),
@@ -2046,7 +1869,7 @@ class _DetailState extends State<_DetailWishlist> {
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               IconButton(
                 style: IconButton.styleFrom(backgroundColor: const Color(0x99000000)),
-                icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFFFF5449)),
+                icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFFB84A39)),
                 onPressed: () => Navigator.pop(d, 'hapus'),
               ),
               const SizedBox(width: 8),
@@ -2066,14 +1889,14 @@ class _DetailState extends State<_DetailWishlist> {
           builder: (d2) => AlertDialog(
             backgroundColor: _kartu,
             title: const Text('Hapus foto kenangan ini?',
-                style: TextStyle(color: Colors.white)),
+                style: TextStyle(color: _tinta)),
             actions: [
               TextButton(
                   onPressed: () => Navigator.pop(d2, false),
                   child: const Text('Batal', style: TextStyle(color: _t2))),
               FilledButton(
                   style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFFFF5449)),
+                      backgroundColor: const Color(0xFFB84A39)),
                   onPressed: () => Navigator.pop(d2, true),
                   child: const Text('Hapus')),
             ],
@@ -2093,7 +1916,7 @@ class _DetailState extends State<_DetailWishlist> {
         backgroundColor: _kartu,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Text('Hapus wishlist ini?',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+            style: TextStyle(color: _tinta, fontWeight: FontWeight.w800)),
         content: Text((w['t'] ?? '').toString(),
             style: const TextStyle(color: _t2)),
         actions: [
@@ -2102,7 +1925,7 @@ class _DetailState extends State<_DetailWishlist> {
               child: const Text('Batal', style: TextStyle(color: _t2))),
           FilledButton(
               style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFFFF5449)),
+                  backgroundColor: const Color(0xFFB84A39)),
               onPressed: () => Navigator.pop(d, true),
               child: const Text('Hapus')),
         ],
@@ -2119,9 +1942,9 @@ class _DetailState extends State<_DetailWishlist> {
           width: 40,
           height: 40,
           decoration: BoxDecoration(
-            color: const Color(0xCC000000),
+            color: _kartu,
             shape: BoxShape.circle,
-            border: Border.all(color: const Color(0x33FFFFFF)),
+            border: Border.all(color: _garis),
           ),
           child: Icon(ikon, size: 19, color: warna),
         ),
@@ -2250,7 +2073,7 @@ class _DetailState extends State<_DetailWishlist> {
             const SizedBox(height: 18),
             Text((w['t'] ?? '').toString().isEmpty ? 'Tanpa judul' : (w['t'] ?? '').toString(),
                 style: const TextStyle(
-                    color: Colors.white,
+                    color: _tinta,
                     fontSize: 24,
                     fontWeight: FontWeight.w900,
                     height: 1.25)),
@@ -2262,7 +2085,7 @@ class _DetailState extends State<_DetailWishlist> {
                 Expanded(
                   child: Text(tempat,
                       style: const TextStyle(
-                          color: Colors.white,
+                          color: _tinta,
                           fontSize: 15,
                           fontWeight: FontWeight.w700)),
                 ),
@@ -2301,7 +2124,7 @@ class _DetailState extends State<_DetailWishlist> {
                   label: const Text('Buka Maps',
                       style: TextStyle(fontWeight: FontWeight.w800)),
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.white,
+                    foregroundColor: _tinta,
                     side: const BorderSide(color: _garis),
                     backgroundColor: _kartu,
                     minimumSize: const Size.fromHeight(50),
@@ -2316,7 +2139,7 @@ class _DetailState extends State<_DetailWishlist> {
             Row(children: [
               const Text('Lokasi di Peta',
                   style: TextStyle(
-                      color: Colors.white,
+                      color: _tinta,
                       fontSize: 16,
                       fontWeight: FontWeight.w800)),
               const Spacer(),
@@ -2346,7 +2169,7 @@ class _DetailState extends State<_DetailWishlist> {
                             child: GoogleMap(
                               initialCameraPosition: CameraPosition(
                                   target: LatLng(lat, lng), zoom: 16),
-                              style: _gayaPetaGelap,
+                              style: _gayaPetaVintage,
                               zoomControlsEnabled: false,
                               mapToolbarEnabled: false,
                               myLocationButtonEnabled: false,
@@ -2391,7 +2214,7 @@ class _DetailState extends State<_DetailWishlist> {
                             SizedBox(height: 8),
                             Text('Belum ada titik peta',
                                 style: TextStyle(
-                                    color: Colors.white,
+                                    color: _tinta,
                                     fontSize: 14,
                                     fontWeight: FontWeight.w700)),
                             SizedBox(height: 3),
@@ -2418,7 +2241,7 @@ class _DetailState extends State<_DetailWishlist> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 const Text('Rating tempat ini',
                     style: TextStyle(
-                        color: Colors.white,
+                        color: _tinta,
                         fontSize: 14,
                         fontWeight: FontWeight.w800)),
                 const SizedBox(height: 4),
@@ -2436,7 +2259,7 @@ class _DetailState extends State<_DetailWishlist> {
                 Row(children: [
                   const Text('Catatan Berdua',
                       style: TextStyle(
-                          color: Colors.white,
+                          color: _tinta,
                           fontSize: 14,
                           fontWeight: FontWeight.w800)),
                   const Spacer(),
@@ -2451,7 +2274,7 @@ class _DetailState extends State<_DetailWishlist> {
                       ? 'Belum ada catatan. Ketuk pensil buat nulis kenapa pengen ke sini.'
                       : catatan,
                   style: TextStyle(
-                      color: catatan.isEmpty ? _t2 : Colors.white70,
+                      color: catatan.isEmpty ? _t2 : _tinta2,
                       fontSize: 13.5,
                       height: 1.5),
                 ),
@@ -2462,7 +2285,7 @@ class _DetailState extends State<_DetailWishlist> {
             Row(children: [
               const Text('Foto Kenangan',
                   style: TextStyle(
-                      color: Colors.white,
+                      color: _tinta,
                       fontSize: 16,
                       fontWeight: FontWeight.w800)),
               const SizedBox(width: 8),
@@ -2558,7 +2381,7 @@ class _DetailState extends State<_DetailWishlist> {
                           ? 'Sudah pernah ke sini ♥'
                           : 'Sudah ke sini · $tglSudah ♥',
                       style: const TextStyle(
-                          color: Colors.white, fontWeight: FontWeight.w800),
+                          color: _tinta, fontWeight: FontWeight.w800),
                     ),
                   ),
                   TextButton(
@@ -2578,20 +2401,20 @@ class _DetailState extends State<_DetailWishlist> {
           left: 16,
           right: 16,
           child: Row(children: [
-            _bulat(Icons.arrow_back_rounded, Colors.white,
+            _bulat(Icons.arrow_back_rounded, _tinta,
                 () => Navigator.pop(context)),
             const Spacer(),
             _bulat(
               w['fav'] == true
                   ? Icons.favorite_rounded
                   : Icons.favorite_border_rounded,
-              w['fav'] == true ? _rose : Colors.white,
+              w['fav'] == true ? _rose : _tinta,
               () => ubah(() => w['fav'] = w['fav'] != true),
             ),
             const SizedBox(width: 8),
-            _bulat(Icons.edit_rounded, Colors.white, _ubah),
+            _bulat(Icons.edit_rounded, _tinta, _ubah),
             const SizedBox(width: 8),
-            _bulat(Icons.delete_outline_rounded, const Color(0xFFFF5449),
+            _bulat(Icons.delete_outline_rounded, const Color(0xFFB84A39),
                 _tanyaHapus),
           ]),
         ),
@@ -2611,7 +2434,7 @@ class _DetailState extends State<_DetailWishlist> {
           const SizedBox(width: 5),
           Text(teks,
               style: TextStyle(
-                  color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                  color: _tinta, fontSize: 12, fontWeight: FontWeight.w700)),
         ]),
       );
 }
