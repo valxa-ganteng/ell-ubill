@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'ikon.dart';
-import 'lapisan.dart';
+import 'lapisan.dart' hide ungu;
 
 class ProfilPage extends StatefulWidget {
   const ProfilPage({super.key});
