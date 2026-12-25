@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:permission_handler/permission_handler.dart' as ph;
 import 'package:shared_preferences/shared_preferences.dart';
 
 const ungu = Color(0xFF8B6CF6);
@@ -98,9 +99,117 @@ Widget ikonHp(double u) => _ikon(u, (c, s) {
           RRect.fromLTRBR(
               w * .22, w * .08, w * .78, w * .92, Radius.circular(w * .15)),
           _garis(warna, w * .1));
-      c.drawLine(
-          Offset(w * .42, w * .76), Offset(w * .58, w * .76), _garis(warna, w * .09));
+      c.drawLine(Offset(w * .42, w * .76), Offset(w * .58, w * .76),
+          _garis(warna, w * .09));
     });
+
+// ---------- PANEL IZIN SAAT MASUK ----------
+Future<bool> mintaIzinAwal(BuildContext context) async {
+  Widget kartu(IconData i, String judul, String isi) => Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+            color: const Color(0xFFF6F7F9),
+            borderRadius: BorderRadius.circular(16)),
+        child: Row(children: [
+          Icon(i, size: 34, color: ungu),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(judul,
+                      style: const TextStyle(
+                          fontSize: 16, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 4),
+                  Text(isi,
+                      style: const TextStyle(
+                          fontSize: 13, color: Colors.black54)),
+                ]),
+          ),
+        ]),
+      );
+
+  final lanjut = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    useRootNavigator: true,
+    backgroundColor: Colors.transparent,
+    builder: (c) => Container(
+      height: MediaQuery.of(c).size.height * .92,
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+      decoration: const BoxDecoration(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+        gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.center,
+            colors: [Color(0xFFE9E4FF), Colors.white]),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Column(children: [
+          Align(
+            alignment: Alignment.centerRight,
+            child: IconButton(
+                onPressed: () => Navigator.pop(c, false),
+                icon: const Icon(Icons.close_rounded)),
+          ),
+          const Text('Aktifkan izin untuk menggunakan peta bersama',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 20),
+          Expanded(
+            child: ListView(padding: EdgeInsets.zero, children: [
+              kartu(Icons.location_on_rounded, 'Lokasi',
+                  'Lihat lokasi satu sama lain dan dapatkan peringatan kedatangan.'),
+              kartu(Icons.directions_run_rounded, 'Gerakan & Kebugaran',
+                  'Bagikan pembaruan pergerakan, berkendara, dan tidur.'),
+              kartu(Icons.notifications_none_rounded, 'Pemberitahuan',
+                  'Dapatkan peringatan tentang lokasi dan aktivitas pasanganmu.'),
+              kartu(Icons.battery_full_rounded, 'Optimasi Baterai',
+                  'Pastikan status tersinkronisasi secara instan dan notifikasi tetap andal.'),
+            ]),
+          ),
+          SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: ungu),
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('Lanjut',
+                  style:
+                      TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            ),
+          ),
+          const SizedBox(height: 10),
+          const Text('🛡️ Kamu dapat mengubah izin kapan saja di Pengaturan.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12, color: Colors.black45)),
+          TextButton(
+            onPressed: () => showDialog<void>(
+              context: c,
+              builder: (d) => const AlertDialog(
+                title: Text('Kebijakan Privasi'),
+                content: Text(
+                    'Aplikasi pribadi untuk berdua. Lokasi dipakai untuk peta, alamat, dan cuaca, lewat layanan Google, OpenStreetMap, MapTiler, dan Open-Meteo. Berbagi lokasi bisa dimatikan kapan saja.'),
+              ),
+            ),
+            child: const Text('Kebijakan Privasi',
+                style: TextStyle(color: ungu)),
+          ),
+        ]),
+      ),
+    ),
+  );
+  if (lanjut != true) return false;
+  try {
+    await ph.Permission.locationWhenInUse.request();
+    await ph.Permission.activityRecognition.request();
+    await ph.Permission.notification.request();
+    await ph.Permission.ignoreBatteryOptimizations.request();
+  } catch (_) {}
+  return true;
+}
 
 // ---------- HALAMAN IZIN ----------
 class IzinPage extends StatefulWidget {
