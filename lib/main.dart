@@ -11,7 +11,12 @@ import 'wishlist.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp();
+  try {
+    await Firebase.initializeApp();
+  } catch (e) {
+    // Kalau Firebase gagal, aplikasi tetap terbuka (tidak layar putih).
+    debugPrint('Firebase gagal dimulai: $e');
+  }
   runApp(MaterialApp(
     title: 'Ell & Ubill',
     debugShowCheckedModeBanner: false,
