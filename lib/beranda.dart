@@ -20,6 +20,18 @@ const _gayaPeta = '''
 ]
 ''';
 
+/// Membaca string JSON menjadi Map. Kosong, null, rusak, atau bukan Map
+/// menghasilkan Map kosong supaya aplikasi tidak crash.
+Map<String, dynamic> _bacaMap(String? raw) {
+  if (raw == null || raw.isEmpty) return {};
+  try {
+    final v = jsonDecode(raw);
+    return v is Map ? Map<String, dynamic>.from(v) : {};
+  } catch (_) {
+    return {};
+  }
+}
+
 class BerandaPage extends StatefulWidget {
   final DateTime jadian;
   final int missu;
@@ -88,12 +100,11 @@ class _BerandaState extends State<BerandaPage> with TickerProviderStateMixin {
   Future<void> muat() async {
     final p = await SharedPreferences.getInstance();
     if (!mounted) return;
-    final profil = Map<String, dynamic>.from(
-        jsonDecode(p.getString('profil') ?? '{}'));
+    final profil = _bacaMap(p.getString('profil'));
     final lat = p.getDouble('lat'), lng = p.getDouble('lng');
     setState(() {
       prefs = p;
-      foto = (profil['a_foto'] ?? '') as String;
+      foto = (profil['a_foto'] ?? '').toString();
       if (lat != null && lng != null) {
         posisi = LatLng(lat, lng);
         if (map == null) {
@@ -131,52 +142,56 @@ class _BerandaState extends State<BerandaPage> with TickerProviderStateMixin {
     ..showSnackBar(SnackBar(content: Text(t)));
 
   Future<void> mulai() async {
-    if (!await Geolocator.isLocationServiceEnabled()) {
-      if (!mounted) return;
-      pesan('Nyalakan GPS dulu, lalu tekan tombol posisi lagi');
-      await Geolocator.openLocationSettings();
-      return;
-    }
-    var izin = await Geolocator.checkPermission();
-    if (izin == LocationPermission.denied) {
-      izin = await Geolocator.requestPermission();
-    }
-    if (izin == LocationPermission.deniedForever) {
-      await Geolocator.openAppSettings();
-      return;
-    }
-    if (izin == LocationPermission.denied || !mounted) return;
-    setState(() => aktif = true);
-    await prefs?.setBool('bagiLokasi', true);
-    await aliran?.cancel();
-    if (!mounted) return;
-    aliran = Geolocator.getPositionStream(
-      locationSettings: AndroidSettings(
-        accuracy: LocationAccuracy.high,
-        distanceFilter: 0,
-        intervalDuration: const Duration(seconds: 2),
-      ),
-    ).listen((p) {
-      if (!mounted) return;
-      if (prefs?.getBool('bagiLokasi') == false) {
-        matikan();
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        if (!mounted) return;
+        pesan('Nyalakan GPS dulu, lalu tekan tombol posisi lagi');
+        await Geolocator.openLocationSettings();
         return;
       }
-      final titik = LatLng(p.latitude, p.longitude);
-      final pertama = posisi == null;
-      setState(() {
-        posisi = titik;
-        kmj = p.speed * 3.6 < 2 ? 0 : p.speed * 3.6;
-      });
-      prefs?.setDouble('lat', p.latitude);
-      prefs?.setDouble('lng', p.longitude);
-      if (ikut) {
-        map?.animateCamera(CameraUpdate.newLatLngZoom(
-            titik, pertama ? 17 : kamera.value.zoom));
+      var izin = await Geolocator.checkPermission();
+      if (izin == LocationPermission.denied) {
+        izin = await Geolocator.requestPermission();
       }
-    }, onError: (_) {
-      if (mounted) pesan('Lokasi belum terbaca, cek GPS');
-    });
+      if (izin == LocationPermission.deniedForever) {
+        await Geolocator.openAppSettings();
+        return;
+      }
+      if (izin == LocationPermission.denied || !mounted) return;
+      setState(() => aktif = true);
+      await prefs?.setBool('bagiLokasi', true);
+      await aliran?.cancel();
+      if (!mounted) return;
+      aliran = Geolocator.getPositionStream(
+        locationSettings: AndroidSettings(
+          accuracy: LocationAccuracy.high,
+          distanceFilter: 0,
+          intervalDuration: const Duration(seconds: 2),
+        ),
+      ).listen((p) {
+        if (!mounted) return;
+        if (prefs?.getBool('bagiLokasi') == false) {
+          matikan();
+          return;
+        }
+        final titik = LatLng(p.latitude, p.longitude);
+        final pertama = posisi == null;
+        setState(() {
+          posisi = titik;
+          kmj = p.speed * 3.6 < 2 ? 0.0 : p.speed * 3.6;
+        });
+        prefs?.setDouble('lat', p.latitude);
+        prefs?.setDouble('lng', p.longitude);
+        if (ikut) {
+          map?.animateCamera(CameraUpdate.newLatLngZoom(
+              titik, pertama ? 17 : kamera.value.zoom));
+        }
+      }, onError: (_) {
+        if (mounted) pesan('Lokasi belum terbaca, cek GPS');
+      });
+    } catch (_) {
+      if (mounted) pesan('Lokasi belum bisa dimulai, cek GPS');
+    }
   }
 
   void matikan() {
@@ -229,7 +244,11 @@ class _BerandaState extends State<BerandaPage> with TickerProviderStateMixin {
       onAnimasi: (i) {
         setState(() => animasi = kunci[i]);
         prefs?.setString('animasi', kunci[i]);
-        i == 0 ? gerak.stop() : gerak.repeat();
+        if (i == 0) {
+          gerak.stop();
+        } else {
+          gerak.repeat();
+        }
       },
     );
   }
