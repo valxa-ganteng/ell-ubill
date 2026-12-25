@@ -68,7 +68,7 @@ class _ProfilPageState extends State<ProfilPage> {
       'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
       'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'
     ];
-    return '${d.day} ${bulan[d.month - 1]} ${d.year}';
+    return '${d.day} ${bulan[d.month - 1]}${d.year}';
   }
 
   Future<void> _editOrang(String prefix, String label) async {
@@ -329,7 +329,6 @@ class _ProfilPageState extends State<ProfilPage> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
         children: [
-          // Header Foto Berdua
           Container(
             padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 12),
             decoration: BoxDecoration(
@@ -372,7 +371,6 @@ class _ProfilPageState extends State<ProfilPage> {
 
           const SizedBox(height: 16),
 
-          // 6 Kotak Statistik ala Love8
           GridView.count(
             crossAxisCount: 2,
             shrinkWrap: true,
@@ -428,7 +426,6 @@ class _ProfilPageState extends State<ProfilPage> {
 
           const SizedBox(height: 16),
 
-          // Tombol Otorisasi & FAQ
           Row(
             children: [
               Expanded(
@@ -482,7 +479,6 @@ class _ProfilPageState extends State<ProfilPage> {
 
           const SizedBox(height: 22),
 
-          // Garis Waktu Hubungan
           const Text(
             'Garis waktu',
             style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: hitam),
