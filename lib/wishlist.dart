@@ -37,6 +37,22 @@ Widget bintang(int nilai, [void Function(int)? pilih]) =>
         ),
     ]);
 
+/// Membaca daftar JSON. Kosong, null, rusak, atau bukan List menghasilkan
+/// list kosong. Elemen yang bukan Map dilewati.
+List<Map<String, dynamic>> _bacaDaftar(String? raw) {
+  if (raw == null || raw.isEmpty) return [];
+  try {
+    final v = jsonDecode(raw);
+    if (v is! List) return [];
+    return v.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+  } catch (_) {
+    return [];
+  }
+}
+
+/// Membaca angka dari data JSON. Kalau bukan angka, pakai nilai awal.
+int _angka(Object? v, [int awal = 0]) => v is num ? v.toInt() : awal;
+
 class WishlistPage extends StatefulWidget {
   const WishlistPage({super.key});
   @override
@@ -57,9 +73,10 @@ class _WishlistState extends State<WishlistPage> {
   Future<void> muat() async {
     final p = await SharedPreferences.getInstance();
     if (!mounted) return;
+    final wishBaru = _bacaDaftar(p.getString('wish'));
     setState(() {
       prefs = p;
-      wish = List<Map<String, dynamic>>.from(jsonDecode(p.getString('wish') ?? '[]'));
+      wish = wishBaru;
     });
   }
 
@@ -113,7 +130,7 @@ class _WishlistState extends State<WishlistPage> {
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Ke sini yuk!'),
-        content: Text(w['t'] as String, style: const TextStyle(fontSize: 22)),
+        content: Text((w['t'] ?? '').toString(), style: const TextStyle(fontSize: 22)),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c), child: const Text('Tutup')),
           FilledButton(
@@ -135,16 +152,16 @@ class _WishlistState extends State<WishlistPage> {
         child: InkWell(
           onTap: () => buka(w),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SizedBox(height: 220, child: gambar(w['g'] as String?)),
+            SizedBox(height: 220, child: gambar(w['g'] is String ? w['g'] as String : null)),
             Padding(
               padding: const EdgeInsets.all(14),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(w['t'] as String,
+                Text((w['t'] ?? '').toString(),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 4),
-                bintang((w['r'] ?? 0) as int),
+                bintang(_angka(w['r'])),
                 const SizedBox(height: 4),
                 Text(w['ok'] == true ? 'Sudah ke sini' : 'Mau ke sini'),
               ]),
@@ -207,7 +224,7 @@ class _DetailState extends State<Detail> {
   }
 
   Future<void> bukaLink(String kunci) async {
-    final url = RegExp(r'https?://\S+').stringMatch((w[kunci] ?? '') as String);
+    final url = RegExp(r'https?://\S+').stringMatch((w[kunci] ?? '').toString());
     var berhasil = false;
     if (url != null) {
       try {
@@ -223,7 +240,7 @@ class _DetailState extends State<Detail> {
   Widget isian(String kunci, String label) => Padding(
         padding: const EdgeInsets.only(top: 12),
         child: TextFormField(
-          initialValue: (w[kunci] ?? '') as String,
+          initialValue: (w[kunci] ?? '').toString(),
           decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
           onChanged: (v) {
             w[kunci] = v;
@@ -250,9 +267,11 @@ class _DetailState extends State<Detail> {
 
   @override
   Widget build(BuildContext context) {
-    final momen = List<String>.from((w['m'] ?? []) as List);
+    final momen = w['m'] is List
+        ? List<String>.from((w['m'] as List).whereType<String>())
+        : <String>[];
     return Scaffold(
-      appBar: AppBar(title: Text(w['t'] as String), actions: [
+      appBar: AppBar(title: Text((w['t'] ?? '').toString()), actions: [
         IconButton(onPressed: tanyaHapus, icon: const Icon(Icons.delete_outline_rounded)),
       ]),
       body: ListView(padding: const EdgeInsets.all(16), children: [
@@ -263,7 +282,9 @@ class _DetailState extends State<Detail> {
           },
           child: ClipRRect(
               borderRadius: BorderRadius.circular(24),
-              child: SizedBox(height: 240, child: gambar(w['g'] as String?))),
+              child: SizedBox(
+                  height: 240,
+                  child: gambar(w['g'] is String ? w['g'] as String : null))),
         ),
         isian('link', 'Link TikTok / IG'),
         isian('maps', 'Link Google Maps'),
@@ -280,7 +301,7 @@ class _DetailState extends State<Detail> {
         ]),
         const SizedBox(height: 16),
         const Text('Rating'),
-        bintang((w['r'] ?? 0) as int, (n) => ubah(() => w['r'] = n)),
+        bintang(_angka(w['r']), (n) => ubah(() => w['r'] = n)),
         isian('c', 'Catatan'),
         const SizedBox(height: 16),
         const Text('Momen di sini'),
