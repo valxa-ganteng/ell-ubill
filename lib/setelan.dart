@@ -26,40 +26,6 @@ class _SetelanState extends State<SetelanPage> {
     if (mounted) setState(() => prefs = p);
   }
 
-  Future<void> aturPin(bool nyala) async {
-    if (!nyala) {
-      await prefs?.remove('pin');
-      if (mounted) setState(() {});
-      return;
-    }
-    var pin = '';
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Buat PIN 4 angka'),
-        content: TextField(
-          autofocus: true,
-          obscureText: true,
-          maxLength: 4,
-          keyboardType: TextInputType.number,
-          onChanged: (v) => pin = v,
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Batal')),
-          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Simpan')),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    if (!RegExp(r'^\d{4}$').hasMatch(pin)) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('PIN harus 4 angka')));
-      return;
-    }
-    await prefs?.setString('pin', pin);
-    if (mounted) setState(() {});
-  }
-
   Widget kartu(List<Widget> isi) => Container(
         margin: const EdgeInsets.only(bottom: 14),
         child: Material(
@@ -80,14 +46,6 @@ class _SetelanState extends State<SetelanPage> {
         onTap: aksi,
       );
 
-  Widget saklar(IconData ikon, String teks, bool nilai, ValueChanged<bool> aksi) =>
-      SwitchListTile(
-        secondary: Icon(ikon),
-        title: Text(teks, style: const TextStyle(fontWeight: FontWeight.w600)),
-        value: nilai,
-        onChanged: aksi,
-      );
-
   @override
   Widget build(BuildContext context) {
     final p = prefs;
@@ -95,6 +53,7 @@ class _SetelanState extends State<SetelanPage> {
     final profil = Map<String, dynamic>.from(jsonDecode(p.getString('profil') ?? '{}'));
     final foto = (profil['a_foto'] ?? '') as String;
     final nama = (profil['a_nama'] ?? '') as String;
+    final ada = foto.isNotEmpty && File(foto).existsSync();
     return Scaffold(
       backgroundColor: const Color(0xFFF6F6F8),
       appBar: AppBar(backgroundColor: const Color(0xFFF6F6F8)),
@@ -103,13 +62,14 @@ class _SetelanState extends State<SetelanPage> {
           CircleAvatar(
             radius: 38,
             backgroundColor: Colors.white,
-            backgroundImage:
-                foto.isNotEmpty && File(foto).existsSync() ? FileImage(File(foto)) : null,
-            child: foto.isEmpty ? const Icon(Icons.person_rounded, size: 40) : null,
+            backgroundImage: ada ? FileImage(File(foto)) : null,
+            child: ada ? null : const Icon(Icons.person_rounded, size: 40),
           ),
           const SizedBox(width: 16),
-          Text(nama.isEmpty ? 'Aku' : nama,
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+          Expanded(
+            child: Text(nama.isEmpty ? 'Aku' : nama,
+                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+          ),
         ]),
         const SizedBox(height: 20),
         kartu([
@@ -123,18 +83,17 @@ class _SetelanState extends State<SetelanPage> {
           baris(Icons.event_outlined, 'Tanggal jadian', widget.ubahTanggal),
         ]),
         kartu([
-          saklar(Icons.location_on_outlined, 'Tampilkan lokasiku',
-              p.getBool('bagiLokasi') ?? false, (v) async {
-            await widget.ubahLokasi(v);
-            if (mounted) setState(() {});
-          }),
-          saklar(Icons.lock_outline_rounded, 'Kata sandi pembukaan aplikasi',
-              p.getString('pin') != null, aturPin),
-          baris(
-              Icons.layers_outlined,
-              'Versi aplikasi',
-              () {},
-              '1.0'),
+          SwitchListTile(
+            secondary: const Icon(Icons.location_on_outlined),
+            title: const Text('Tampilkan lokasiku',
+                style: TextStyle(fontWeight: FontWeight.w600)),
+            value: p.getBool('bagiLokasi') ?? false,
+            onChanged: (v) async {
+              await widget.ubahLokasi(v);
+              if (mounted) setState(() {});
+            },
+          ),
+          baris(Icons.layers_outlined, 'Versi aplikasi', () {}, '1.0'),
           baris(Icons.privacy_tip_outlined, 'Privasi & Keamanan', () {
             showDialog(
               context: context,
@@ -147,73 +106,6 @@ class _SetelanState extends State<SetelanPage> {
           }),
         ]),
       ]),
-    );
-  }
-}
-
-class Kunci extends StatefulWidget {
-  final Widget child;
-  const Kunci({super.key, required this.child});
-  @override
-  State<Kunci> createState() => _KunciState();
-}
-
-class _KunciState extends State<Kunci> {
-  SharedPreferences? prefs;
-  bool terbuka = false;
-
-  @override
-  void initState() {
-    super.initState();
-    SharedPreferences.getInstance().then((p) {
-      if (mounted) {
-        setState(() {
-          prefs = p;
-          terbuka = p.getString('pin') == null;
-        });
-      }
-    });
-  }
-
-  Future<void> lupa() async {
-    final d = await showDatePicker(
-        context: context,
-        helpText: 'Pilih tanggal jadian',
-        initialDate: DateTime.now(),
-        firstDate: DateTime(2000),
-        lastDate: DateTime.now());
-    final j = DateTime.tryParse(prefs?.getString('jadian') ?? '') ?? DateTime(2025, 12, 20);
-    if (d == null || !DateUtils.isSameDay(d, j)) return;
-    await prefs?.remove('pin');
-    if (mounted) setState(() => terbuka = true);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (prefs == null) return const Scaffold();
-    if (terbuka) return widget.child;
-    return Scaffold(
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(48),
-          child: Column(children: [
-            const Icon(Icons.lock_outline_rounded, size: 48),
-            const SizedBox(height: 16),
-            TextField(
-              autofocus: true,
-              obscureText: true,
-              maxLength: 4,
-              textAlign: TextAlign.center,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(hintText: 'Masukkan PIN'),
-              onChanged: (v) {
-                if (v == prefs?.getString('pin')) setState(() => terbuka = true);
-              },
-            ),
-            TextButton(onPressed: lupa, child: const Text('Lupa PIN?')),
-          ]),
-        ),
-      ),
     );
   }
 }
