@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -72,6 +73,9 @@ class _BerandaState extends State<BerandaPage> with TickerProviderStateMixin {
   bool satelit = false, tampilKecepatan = true, tampilStatus = true;
   String animasi = '';
   String foto = '';
+  Offset? letak; // posisi penanda di layar, dari peta langsung
+  bool bergeser = false;
+  BitmapDescriptor? ikonAku;
 
   static const kunci = ['', '❄', '🫧', '🌸', '🤍'];
   static const gaya = {
@@ -104,7 +108,11 @@ class _BerandaState extends State<BerandaPage> with TickerProviderStateMixin {
     final lat = p.getDouble('lat'), lng = p.getDouble('lng');
     setState(() {
       prefs = p;
-      foto = (profil['a_foto'] ?? '').toString();
+      final fotoBaru = (profil['a_foto'] ?? '').toString();
+      if (fotoBaru != foto) {
+        foto = fotoBaru;
+        buatIkon();
+      }
       if (lat != null && lng != null) {
         posisi = LatLng(lat, lng);
         if (map == null) {
@@ -118,6 +126,7 @@ class _BerandaState extends State<BerandaPage> with TickerProviderStateMixin {
       aktif = p.getBool('bagiLokasi') ?? false;
     });
     if (animasi.isNotEmpty) gerak.repeat();
+    if (ikonAku == null) buatIkon();
     if (!(p.getBool('izinAwal') ?? false)) {
       WidgetsBinding.instance.addPostFrameCallback((_) => izinAwal());
     } else if (aktif) {
@@ -135,6 +144,62 @@ class _BerandaState extends State<BerandaPage> with TickerProviderStateMixin {
         izin == LocationPermission.whileInUse) {
       await mulai();
     }
+  }
+
+  /// Gambar foto profil sebagai marker asli peta, supaya posisinya pas
+  /// dan ikut bergerak saat peta digeser (tidak dihitung manual).
+  Future<void> buatIkon() async {
+    try {
+      final dpr = View.of(context).devicePixelRatio;
+      const ukuran = 56.0;
+      final sisi = (ukuran * dpr).round();
+      final rekam = ui.PictureRecorder();
+      final canvas = Canvas(rekam);
+      canvas.scale(dpr);
+      const pusat = Offset(ukuran / 2, ukuran / 2);
+      final dalam = Rect.fromCircle(center: pusat, radius: ukuran / 2 - 3);
+      canvas.drawCircle(pusat, ukuran / 2, Paint()..color = Colors.white);
+      canvas.drawOval(dalam, Paint()..color = const Color(0xFFF6F6F6));
+
+      ui.Image? gambar;
+      if (foto.isNotEmpty && File(foto).existsSync()) {
+        try {
+          final codec = await ui.instantiateImageCodec(
+              await File(foto).readAsBytes(),
+              targetWidth: sisi * 2);
+          gambar = (await codec.getNextFrame()).image;
+        } catch (_) {}
+      }
+      if (gambar != null) {
+        canvas.clipPath(Path()..addOval(dalam));
+        paintImage(canvas: canvas, rect: dalam, image: gambar, fit: BoxFit.cover);
+      } else {
+        canvas.drawCircle(pusat, 10, Paint()..color = ungu);
+      }
+
+      final gambarJadi = await rekam.endRecording().toImage(sisi, sisi);
+      final bytes =
+          await gambarJadi.toByteData(format: ui.ImageByteFormat.png);
+      if (!mounted || bytes == null) return;
+      setState(() => ikonAku = BitmapDescriptor.bytes(
+          bytes.buffer.asUint8List(),
+          width: ukuran,
+          height: ukuran));
+    } catch (_) {}
+  }
+
+  /// Minta posisi layar langsung ke peta, dipakai untuk animasi penanda
+  /// saat peta sedang diam.
+  Future<void> letakkan() async {
+    final m = map, p = posisi;
+    if (m == null || p == null || !mounted) return;
+    final skala =
+        Platform.isAndroid ? MediaQuery.of(context).devicePixelRatio : 1.0;
+    try {
+      final s = await m.getScreenCoordinate(p);
+      if (!mounted) return;
+      setState(() => letak = Offset(s.x / skala, s.y / skala));
+    } catch (_) {}
   }
 
   void pesan(String t) => ScaffoldMessenger.of(context)
@@ -180,6 +245,7 @@ class _BerandaState extends State<BerandaPage> with TickerProviderStateMixin {
           posisi = titik;
           kmj = p.speed * 3.6 < 2 ? 0.0 : p.speed * 3.6;
         });
+        letakkan();
         prefs?.setDouble('lat', p.latitude);
         prefs?.setDouble('lng', p.longitude);
         if (ikut) {
@@ -385,20 +451,6 @@ class _BerandaState extends State<BerandaPage> with TickerProviderStateMixin {
         },
       );
 
-  // Posisi titik di layar (peta tidak diputar dan tidak dimiringkan)
-  Offset diLayar(LatLng t, CameraPosition k, double lebar, double tinggi) {
-    double x(double lng) => (lng + 180) / 360;
-    double y(double lat) {
-      final s = math.sin(lat * math.pi / 180);
-      return .5 - math.log((1 + s) / (1 - s)) / (4 * math.pi);
-    }
-
-    final skala = 256 * math.pow(2, k.zoom).toDouble();
-    return Offset(
-        lebar / 2 + (x(t.longitude) - x(k.target.longitude)) * skala,
-        tinggi / 2 + (y(t.latitude) - y(k.target.latitude)) * skala);
-  }
-
   Widget kartuHari() => GestureDetector(
         onTap: widget.onTanggal,
         child: CustomPaint(
@@ -485,8 +537,16 @@ class _BerandaState extends State<BerandaPage> with TickerProviderStateMixin {
             mapToolbarEnabled: false,
             myLocationButtonEnabled: false,
             compassEnabled: false,
-            onMapCreated: (c) => map = c,
+            onMapCreated: (c) {
+              map = c;
+              letakkan();
+            },
+            onCameraMoveStarted: () => setState(() => bergeser = true),
             onCameraMove: (k) => kamera.value = k,
+            onCameraIdle: () async {
+              await letakkan();
+              if (mounted) setState(() => bergeser = false);
+            },
             circles: {
               if (posisi != null)
                 Circle(
@@ -498,37 +558,34 @@ class _BerandaState extends State<BerandaPage> with TickerProviderStateMixin {
                   strokeWidth: 2,
                 ),
             },
+            markers: {
+              if (posisi != null && ikonAku != null)
+                Marker(
+                  markerId: const MarkerId('aku'),
+                  position: posisi!,
+                  icon: ikonAku!,
+                  anchor: const Offset(0.5, 0.5),
+                  consumeTapEvents: true,
+                ),
+            },
           ),
         ),
-        if (posisi != null)
-          Positioned.fill(
+        // Animasi (denyut, jejak) hanya tampil saat peta diam dan posisi
+        // layarnya sudah pasti. Saat digeser, marker asli di peta yang
+        // terlihat, supaya tidak ada selisih/geser.
+        if (posisi != null && letak != null && !bergeser)
+          Positioned(
+            left: letak!.dx - 100,
+            top: letak!.dy - 110,
+            width: 200,
+            height: 220,
             child: IgnorePointer(
-              child: ValueListenableBuilder<CameraPosition>(
-                valueListenable: kamera,
-                builder: (_, k, __) {
-                  final o = diLayar(posisi!, k, ukuran.maxWidth,
-                      ukuran.maxHeight - jarakBawah);
-                  return Stack(children: [
-                    Positioned(
-                      left: o.dx - 100,
-                      top: o.dy - 110,
-                      width: 200,
-                      height: 220,
-                      child: Stack(children: [
-                        Positioned.fill(child: cincin()),
-                        if (gaya.containsKey(animasi))
-                          Positioned.fill(child: jejak()),
-                        Positioned(
-                            left: 30,
-                            top: 0,
-                            width: 140,
-                            height: 138,
-                            child: penanda()),
-                      ]),
-                    ),
-                  ]);
-                },
-              ),
+              child: Stack(children: [
+                Positioned.fill(child: cincin()),
+                if (gaya.containsKey(animasi)) Positioned.fill(child: jejak()),
+                Positioned(
+                    left: 30, top: 0, width: 140, height: 138, child: penanda()),
+              ]),
             ),
           ),
         Positioned(
