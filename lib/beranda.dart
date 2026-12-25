@@ -159,7 +159,7 @@ class _BerandaState extends State<BerandaPage> with TickerProviderStateMixin {
       const pusat = Offset(ukuran / 2, ukuran / 2);
       final dalam = Rect.fromCircle(center: pusat, radius: ukuran / 2 - 3);
       canvas.drawCircle(pusat, ukuran / 2, Paint()..color = Colors.white);
-      canvas.drawOval(dalam, Paint()..color = const Color(0xFFF6F6F6));
+      canvas.drawOval(dalam, Paint()..color = const Color(0xFFF1E6D2));
 
       ui.Image? gambar;
       if (foto.isNotEmpty && File(foto).existsSync()) {
@@ -406,7 +406,7 @@ class _BerandaState extends State<BerandaPage> with TickerProviderStateMixin {
         height: 56,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: const Color(0xFFF6F6F6),
+          color: const Color(0xFFF1E6D2),
           border: Border.all(color: Colors.white, width: 3),
           boxShadow: const [
             BoxShadow(color: Colors.black38, blurRadius: 6)

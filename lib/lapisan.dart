@@ -3,7 +3,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart' as ph;
 import 'package:shared_preferences/shared_preferences.dart';
 
-const ungu = Color(0xFF8B6CF6);
+const ungu = Color(0xFFC1664B);
 const kunciPeta = String.fromEnvironment('KUNCI_PETA');
 const _osm = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const petaBiasa = kunciPeta == ''

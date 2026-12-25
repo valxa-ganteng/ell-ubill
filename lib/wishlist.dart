@@ -29,7 +29,7 @@ const _amber = Color(0xFFD9A03F);
 const _cyan = Color(0xFF7E9C96);
 const _hijau = Color(0xFF7A8450);
 const _ungu = Color(0xFF9878A8);
-const _abu = Color(0xFFF6F6F6); // dipakai halaman lain lewat gambar()
+const _abu = Color(0xFFF1E6D2); // dipakai halaman lain lewat gambar()
 
 // ------------------------------------------------------------------ Bagikan ke aplikasi
 /// Teks/link yang dibagikan dari TikTok/IG/browser ke Ell & Ubill

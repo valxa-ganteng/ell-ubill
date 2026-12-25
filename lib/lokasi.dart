@@ -15,8 +15,8 @@ import 'package:url_launcher/url_launcher.dart';
 import 'lapisan.dart';
 import 'tempat.dart';
 
-const _abu = Color(0xFFF6F6F6);
-const _hitam = Color(0xFF111827);
+const _abu = Color(0xFFF1E6D2);
+const _hitam = Color(0xFF40302A);
 const _bulan = [
   'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
   'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'

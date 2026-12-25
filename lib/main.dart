@@ -25,26 +25,45 @@ void main() async {
     theme: ThemeData(
       useMaterial3: true,
       colorScheme: ColorScheme.fromSeed(
-        seedColor: const Color(0xFF333333),
-        dynamicSchemeVariant: DynamicSchemeVariant.monochrome,
-        primary: const Color(0xFF333333),
-        surface: Colors.white,
-        onSurface: const Color(0xFF222222),
-        surfaceContainerHigh: Colors.white,
+        seedColor: const Color(0xFFC1664B),
+        primary: const Color(0xFFB85C43),
+        secondary: const Color(0xFF7A8450),
+        surface: const Color(0xFFFFFBF0),
+        onSurface: const Color(0xFF40302A),
+        surfaceContainerHigh: const Color(0xFFFFFBF0),
         surfaceTint: Colors.transparent,
       ),
-      scaffoldBackgroundColor: Colors.white,
-      appBarTheme: const AppBarTheme(backgroundColor: Colors.white, scrolledUnderElevation: 0),
-      navigationBarTheme: const NavigationBarThemeData(
-          backgroundColor: Colors.white, indicatorColor: Color(0xFFEEEEEE)),
+      scaffoldBackgroundColor: const Color(0xFFF6EFE3),
+      appBarTheme: const AppBarTheme(
+          backgroundColor: Color(0xFFF6EFE3),
+          foregroundColor: Color(0xFF40302A),
+          scrolledUnderElevation: 0),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: const Color(0xFFF6EFE3),
+        indicatorColor: const Color(0xFFC1664B),
+        elevation: 0,
+        surfaceTintColor: Colors.transparent,
+        height: 74,
+        labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: states.contains(WidgetState.selected)
+                ? const Color(0xFFA34E36)
+                : const Color(0xFF8C6F5A))),
+        iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
+            color: states.contains(WidgetState.selected)
+                ? const Color(0xFFFFFBF0)
+                : const Color(0xFF8C6F5A))),
+      ),
       floatingActionButtonTheme: const FloatingActionButtonThemeData(
-          backgroundColor: Color(0xFF333333), foregroundColor: Colors.white),
+          backgroundColor: Color(0xFFC1664B),
+          foregroundColor: Color(0xFFFFFBF0)),
     ),
     home: const Gerbang(),
   ));
 }
 
-const abu = Color(0xFFF6F6F6);
+const abu = Color(0xFFF1E6D2);
 
 /// Halaman masuk. Kalau sudah login Google, langsung ke aplikasi.
 class Gerbang extends StatelessWidget {

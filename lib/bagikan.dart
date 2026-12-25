@@ -8,7 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'wishlist.dart';
 
-const _ungu = Color(0xFF8E6BFF);
+const _ungu = Color(0xFFC1664B);
 const _gelap = Color(0xFF212121);
 const _kertas = Color(0xFFFDF5FC);
 const _warna = [
