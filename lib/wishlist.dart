@@ -9,6 +9,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 // ------------------------------------------------------------------ Warna
 // Tema vintage kertas krem: permukaan #F3E9D7, kartu ivory, tinta cokelat,
@@ -138,7 +139,7 @@ const _platIg =
     _Plat('Instagram', Icons.camera_alt_rounded, Color(0xFFE8A07D));
 const _platYt = _Plat('YouTube', Icons.play_circle_rounded, Color(0xFFD96C5F));
 const _platMaps = _Plat('Google Maps', Icons.place_rounded, Color(0xFFA8B97F));
-const _platWeb = _Plat('Web', Icons.language_rounded, Color(0xFFC9B18C));
+const _platWeb = _Plat('Web', Icons.link_rounded, Color(0xFFC9B18C));
 
 _Plat _platDariLink(String link) {
   final u = Uri.tryParse(link.toLowerCase());
@@ -682,13 +683,12 @@ class _WishlistState extends State<WishlistPage> {
         top: false,
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           ListTile(
-            leading: Icon(_platWishlist(w).ikon, color: _platWishlist(w).warna),
-            title: Text('Buka video ${_platWishlist(w).nama}',
-                style: const TextStyle(color: _tinta)),
+            leading: const Icon(Icons.play_arrow_rounded, color: _rose),
+            title: const Text('Putar Video',
+                style: TextStyle(color: _tinta)),
             onTap: () {
               Navigator.pop(c);
-              _bukaUrl(context, (w['link'] ?? '').toString(),
-                  'Belum ada link video. Isi dulu di halaman detail ya');
+              _putarVideoDi(context, w);
             },
           ),
           ListTile(
@@ -799,11 +799,12 @@ class _WishlistState extends State<WishlistPage> {
                   ),
                 ),
               ),
-              Positioned(
-                top: 10,
-                left: 10,
-                child: _lencana(plat.ikon, plat.nama, plat.warna),
-              ),
+              if (plat.nama != 'Web')
+                Positioned(
+                  top: 10,
+                  left: 10,
+                  child: _lencana(plat.ikon, plat.nama, plat.warna),
+                ),
               if (w['fav'] == true)
                 const Positioned(
                   top: 10,
@@ -814,13 +815,16 @@ class _WishlistState extends State<WishlistPage> {
                 Positioned(
                   right: 10,
                   bottom: 10,
-                  child: Container(
+                  child: GestureDetector(
+                    onTap: () => _putarVideoDi(context, w),
+                    child: Container(
                     width: 34,
                     height: 34,
                     decoration: const BoxDecoration(
                         color: Color(0xCC000000), shape: BoxShape.circle),
                     child: const Icon(Icons.play_arrow_rounded,
                         color: Colors.white, size: 20),
+                    ),
                   ),
                 ),
               Positioned(
@@ -1113,13 +1117,11 @@ class _FormState extends State<_FormWishlist> {
   final alamatC = TextEditingController();
   final mapsC = TextEditingController();
   final catatanC = TextEditingController();
-  final budgetC = TextEditingController();
 
   String kat = 'Lainnya';
   bool fav = false;
   bool mengambil = false;
   Timer? _timerThumb;
-  String platNama = 'Web';
   String thumbUrl = '';
   String? coverLokal;
   double? lat;
@@ -1136,10 +1138,8 @@ class _FormState extends State<_FormWishlist> {
       alamatC.text = (w['alamat'] ?? '').toString();
       mapsC.text = (w['maps'] ?? '').toString();
       catatanC.text = (w['c'] ?? '').toString();
-      budgetC.text = (w['budget'] ?? '').toString();
       kat = _katDari(w['kat']).nama;
       fav = w['fav'] == true;
-      platNama = _platWishlist(w).nama;
       thumbUrl = (w['thumb'] ?? '').toString();
       coverLokal = (w['g'] ?? '').toString().isEmpty ? null : (w['g'] ?? '').toString();
       lat = _latW(w);
@@ -1147,7 +1147,6 @@ class _FormState extends State<_FormWishlist> {
     } else if (widget.linkAwal.isNotEmpty) {
       linkC.text = widget.linkAwal;
       judulC.text = widget.judulAwal;
-      platNama = _platDariLink(widget.linkAwal).nama;
       final idYt = _idYoutube(widget.linkAwal);
       if (idYt != null) {
         thumbUrl = 'https://i.ytimg.com/vi/$idYt/hqdefault.jpg';
@@ -1161,7 +1160,7 @@ class _FormState extends State<_FormWishlist> {
   @override
   void dispose() {
     _timerThumb?.cancel();
-    for (final c in [linkC, judulC, tempatC, alamatC, mapsC, catatanC, budgetC]) {
+    for (final c in [linkC, judulC, tempatC, alamatC, mapsC, catatanC]) {
       c.dispose();
     }
     super.dispose();
@@ -1170,7 +1169,6 @@ class _FormState extends State<_FormWishlist> {
   void _linkBerubah(String v) {
     final link = _bersihLink(v);
     final plat = _platDariLink(link);
-    setState(() => platNama = plat.nama);
     if (plat.nama == 'YouTube') {
       final id = _idYoutube(link);
       if (id != null && coverLokal == null) {
@@ -1205,7 +1203,6 @@ class _FormState extends State<_FormWishlist> {
     if (!mounted) return;
     setState(() {
       mengambil = false;
-      platNama = _platDariLink(link).nama;
       if ((hasil.thumb ?? '').isNotEmpty) thumbUrl = hasil.thumb!;
       if (judulC.text.trim().isEmpty && (hasil.judul ?? '').isNotEmpty) {
         judulC.text = hasil.judul!;
@@ -1236,21 +1233,6 @@ class _FormState extends State<_FormWishlist> {
     _snack(context, 'Titik peta tersimpan');
   }
 
-  Future<void> _deteksiKoordinat() async {
-    var titik = _koordinatDariTeks(mapsC.text);
-    titik ??= _koordinatDariTeks(linkC.text);
-    titik ??= await _koordinatDariRedirect(mapsC.text);
-    if (!mounted) return;
-    if (titik == null) {
-      _snack(context, 'Koordinat tidak ketemu dari link. Pilih manual di peta ya');
-      return;
-    }
-    setState(() {
-      lat = titik!.lat;
-      lng = titik.lng;
-    });
-    _snack(context, 'Koordinat ketemu dari link ♥');
-  }
 
   Future<void> _simpan() async {
     final judul = judulC.text.trim();
@@ -1283,7 +1265,6 @@ class _FormState extends State<_FormWishlist> {
       'tempat': tempatC.text.trim(),
       'alamat': alamatC.text.trim(),
       'c': catatanC.text.trim(),
-      'budget': budgetC.text.trim(),
       'fav': fav,
       'plat': _platDariLink(link).nama,
       'thumb': thumbUrl,
@@ -1322,11 +1303,6 @@ class _FormState extends State<_FormWishlist> {
           ),
           child: Stack(fit: StackFit.expand, children: [
             _sampul(dummy),
-            Positioned(
-              left: 12,
-              bottom: 12,
-              child: _LencanaCover(_platDariNama(platNama)),
-            ),
             Positioned(
               right: 12,
               bottom: 12,
@@ -1370,7 +1346,7 @@ class _FormState extends State<_FormWishlist> {
         padding: EdgeInsets.fromLTRB(
             16, MediaQuery.paddingOf(context).top + 4, 16, 110),
         children: [
-          _labelSeksi('Link Video — Dari Pacar'),
+          _labelSeksi('Link Video'),
           TextField(
             controller: linkC,
             style: const TextStyle(color: _tinta),
@@ -1384,22 +1360,8 @@ class _FormState extends State<_FormWishlist> {
                 )),
             onChanged: _linkBerubah,
           ),
-          const SizedBox(height: 10),
-          OutlinedButton.icon(
-            onPressed: _pilihCover,
-            icon: const Icon(Icons.photo_library_outlined, size: 17),
-            label: const Text('Cover dari Galeri'),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: _tinta2,
-              side: const BorderSide(color: _garis),
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14)),
-            ),
-          ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           _pratinjauCover(),
-          _labelSeksi('Judul & Tempat'),
           TextField(
             controller: judulC,
             style: const TextStyle(color: _tinta),
@@ -1412,13 +1374,6 @@ class _FormState extends State<_FormWishlist> {
             style: const TextStyle(color: _tinta),
             decoration: _dekorasi('Nama tempat', 'cth: Kopi Senja Dago',
                 ikon: Icons.place_outlined),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: alamatC,
-            style: const TextStyle(color: _tinta),
-            decoration: _dekorasi('Alamat / patokan', 'cth: Jl. Dago no. 12, Bandung',
-                ikon: Icons.location_on_outlined),
           ),
           _labelSeksi('Kategori'),
           Wrap(spacing: 8, runSpacing: 8, children: [
@@ -1448,7 +1403,6 @@ class _FormState extends State<_FormWishlist> {
                 ),
               ),
           ]),
-          _labelSeksi('Peta Lokasi'),
           TextField(
             controller: mapsC,
             style: const TextStyle(color: _tinta),
@@ -1456,53 +1410,17 @@ class _FormState extends State<_FormWishlist> {
                 ikon: Icons.map_outlined),
           ),
           const SizedBox(height: 10),
-          Row(children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: _pilihPeta,
-                icon: const Icon(Icons.my_location_rounded, size: 17),
-                label: const Text('Pilih Titik di Peta'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: _hijau,
-                  side: const BorderSide(color: _hijau),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14)),
-                ),
-              ),
+          OutlinedButton.icon(
+            onPressed: _pilihPeta,
+            icon: const Icon(Icons.my_location_rounded, size: 17),
+            label: const Text('Pilih Titik di Peta'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: _hijau,
+              side: const BorderSide(color: _hijau),
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14)),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: _deteksiKoordinat,
-                icon: const Icon(Icons.link_rounded, size: 17),
-                label: const Text('Deteksi dari Link'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: _tinta2,
-                  side: const BorderSide(color: _garis),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14)),
-                ),
-              ),
-            ),
-          ]),
-          if (lat != null && lng != null) ...[
-            const SizedBox(height: 10),
-            Row(children: [
-              const Icon(Icons.check_circle_rounded, size: 16, color: _hijau),
-              const SizedBox(width: 6),
-              Text('Titik tersimpan: ${lat!.toStringAsFixed(5)}, ${lng!.toStringAsFixed(5)}',
-                  style: const TextStyle(color: _hijau, fontSize: 12.5)),
-            ]),
-          ],
-          _labelSeksi('Lainnya'),
-          TextField(
-            controller: budgetC,
-            style: const TextStyle(color: _tinta),
-            decoration: _dekorasi('Estimasi budget (opsional)',
-                'cth: ± Rp150rb/orang',
-                ikon: Icons.payments_outlined),
           ),
           const SizedBox(height: 12),
           TextField(
@@ -1510,8 +1428,7 @@ class _FormState extends State<_FormWishlist> {
             minLines: 3,
             maxLines: 5,
             style: const TextStyle(color: _tinta),
-            decoration: _dekorasi('Catatan berdua',
-                'Kenapa pengen ke sini? Yang dikirim dia pas kapan?',
+            decoration: _dekorasi('Catatan (opsional)', 'Kenapa pengen ke sini?',
                 ikon: Icons.sticky_note_2_outlined),
           ),
         ],
@@ -1538,29 +1455,6 @@ class _FormState extends State<_FormWishlist> {
   }
 }
 
-/// Lencana platform di pratinjau cover form (ikon mengikuti link yang ditempel).
-class _LencanaCover extends StatelessWidget {
-  final _Plat plat;
-  const _LencanaCover(this.plat);
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: const Color(0xCC000000),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0x33FFFFFF)),
-      ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(plat.ikon, size: 13, color: plat.warna),
-        const SizedBox(width: 5),
-        Text(plat.nama,
-            style: const TextStyle(
-                color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
-      ]),
-    );
-  }
-}
 
 // ================================================================== PEMILIH TITIK PETA
 
@@ -1733,6 +1627,135 @@ class _PemilihState extends State<_PemilihTitik> {
 
 // ================================================================== DETAIL
 
+
+// ================================================================== PUTAR VIDEO DI APLIKASI
+
+/// Ubah link halaman jadi alamat putar yang langsung bisa dimainkan
+/// di dalam aplikasi (embed YouTube/TikTok/IG), bukan halaman biasa.
+String _urlPutar(String linkMentah) {
+  final link = _bersihLink(linkMentah);
+  final u = Uri.tryParse(link);
+  if (u == null) return link;
+  final idYt = _idYoutube(link);
+  if (idYt != null) {
+    return 'https://www.youtube.com/embed/$idYt?autoplay=1&rel=0&playsinline=1';
+  }
+  final seg = u.pathSegments;
+  final iT = seg.indexWhere((s) => s == 'video' || s == 'photo');
+  if (u.host.contains('tiktok') && iT >= 0 && iT + 1 < seg.length) {
+    return 'https://www.tiktok.com/embed/v2/${seg[iT + 1]}';
+  }
+  final iI = seg.indexWhere((s) => s == 'p' || s == 'reel' || s == 'tv');
+  if ((u.host.contains('instagram') || u.host.contains('instagr.am')) &&
+      iI >= 0 &&
+      iI + 1 < seg.length) {
+    return 'https://www.instagram.com/${seg[iI]}/${seg[iI + 1]}/embed/captioned/';
+  }
+  return link;
+}
+
+/// Link pendek TikTok (vt.tiktok.com) diikuti sampai URL aslinya.
+Future<String?> _urlFinalRedirect(String linkMentah) async {
+  final link = _bersihLink(linkMentah);
+  final u = Uri.tryParse(link);
+  if (u == null) return null;
+  final client = HttpClient();
+  try {
+    final req = await client.getUrl(u).timeout(const Duration(seconds: 10));
+    req.headers.set('User-Agent',
+        'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36');
+    final resp = await req.close().timeout(const Duration(seconds: 12));
+    try {
+      await resp.drain<void>();
+    } catch (_) {}
+    if (resp.redirects.isNotEmpty) {
+      return resp.redirects.last.location.toString();
+    }
+  } catch (_) {}
+  finally {
+    client.close(force: true);
+  }
+  return null;
+}
+
+/// Putar video langsung di halaman aplikasi, tidak dilempar keluar.
+Future<void> _putarVideoDi(BuildContext c, Map<String, dynamic> w) async {
+  final link = _bersihLink((w['link'] ?? '').toString());
+  if (!link.startsWith('http')) {
+    _snack(c, 'Belum ada link video');
+    return;
+  }
+  var tujuan = _urlPutar(link);
+  final host = Uri.tryParse(link)?.host ?? '';
+  if (tujuan == link && host.contains('tiktok')) {
+    final urlFinal = await _urlFinalRedirect(link);
+    if (urlFinal != null) tujuan = _urlPutar(urlFinal);
+  }
+  if (!c.mounted) return;
+  await Navigator.push(
+    c,
+    MaterialPageRoute(
+        builder: (_) => _PemutarVideo(
+            judul: (w['t'] ?? '').toString(), url: tujuan)),
+  );
+}
+
+class _PemutarVideo extends StatefulWidget {
+  final String judul;
+  final String url;
+  const _PemutarVideo({required this.judul, required this.url});
+  @override
+  State<_PemutarVideo> createState() => _PemutarState();
+}
+
+class _PemutarState extends State<_PemutarVideo> {
+  late final WebViewController _web;
+  double _progres = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _web = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setBackgroundColor(Colors.black)
+      ..setNavigationDelegate(
+        NavigationDelegate(
+          onProgress: (p) {
+            if (mounted) setState(() => _progres = p / 100);
+          },
+          onWebResourceError: (_) {
+            if (mounted) setState(() => _progres = 1);
+          },
+        ),
+      )
+      ..loadRequest(Uri.parse(widget.url));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: _bg,
+      appBar: AppBar(
+        backgroundColor: _bg,
+        foregroundColor: _tinta,
+        elevation: 0,
+        title: Text(widget.judul.isEmpty ? 'Putar Video' : widget.judul,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+      ),
+      body: Column(children: [
+        if (_progres < 1)
+          LinearProgressIndicator(
+              value: _progres == 0 ? null : _progres,
+              color: _rose,
+              backgroundColor: _kartu2),
+        Expanded(child: WebViewWidget(controller: _web)),
+      ]),
+    );
+  }
+}
+
 class _DetailWishlist extends StatefulWidget {
   final Map<String, dynamic> w;
   final VoidCallback simpan;
@@ -1751,8 +1774,9 @@ class _DetailState extends State<_DetailWishlist> {
     widget.simpan();
   }
 
-  void _bukaVideo() => _bukaUrl(context, (w['link'] ?? '').toString(),
-      'Belum ada link video. Buka Ubah Wishlist untuk mengisinya ya');
+  void _bukaVideo() {
+    _putarVideoDi(context, w);
+  }
 
   void _bukaMaps() => _bukaUrl(context, _urlMapsUntuk(w),
       'Belum ada titik peta. Pilih titiknya lewat tombol "Ubah Titik" ya');
@@ -2005,11 +2029,12 @@ class _DetailState extends State<_DetailWishlist> {
                         ),
                       ),
                     ),
-                    Positioned(
-                      top: 14,
-                      left: 14,
-                      child: _lencana(plat.ikon, plat.nama, plat.warna),
-                    ),
+                    if (plat.nama != 'Web')
+                      Positioned(
+                        top: 14,
+                        left: 14,
+                        child: _lencana(plat.ikon, plat.nama, plat.warna),
+                      ),
                     Center(
                       child: Container(
                         width: 72,
@@ -2106,7 +2131,7 @@ class _DetailState extends State<_DetailWishlist> {
                 child: FilledButton.icon(
                   onPressed: _bukaVideo,
                   icon: const Icon(Icons.play_arrow_rounded),
-                  label: Text('Buka ${plat.nama}',
+                  label: Text('Putar Video',
                       style: const TextStyle(fontWeight: FontWeight.w800)),
                   style: FilledButton.styleFrom(
                     backgroundColor: _rose,
@@ -2229,7 +2254,7 @@ class _DetailState extends State<_DetailWishlist> {
             // ------------------------------------------------ Meta
             Wrap(spacing: 8, runSpacing: 8, children: [
               _chipMeta(katnya.ikon, katnya.nama, katnya.warna),
-              _chipMeta(plat.ikon, plat.nama, plat.warna),
+              if (plat.nama != 'Web') _chipMeta(plat.ikon, plat.nama, plat.warna),
               if (budget.isNotEmpty)
                 _chipMeta(Icons.payments_outlined, budget, _amber),
               if (sudah && tglSudah.isNotEmpty)
