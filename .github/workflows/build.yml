@@ -14,6 +14,8 @@ jobs:
           channel: stable
       - run: flutter create --platforms=android --project-name ell_ubill .
       - run: sed -i 's/android:label="ell_ubill"/android:label="Ell \&amp; Ubill"/' android/app/src/main/AndroidManifest.xml
+      - name: Izin internet dan lokasi
+        run: sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"\/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"\/>\n    <application/' android/app/src/main/AndroidManifest.xml
       - run: printf '\nandroid {\n    lint {\n        checkReleaseBuilds = false\n    }\n}\n' >> android/app/build.gradle.kts
       - run: flutter pub get
       - name: Bangun APK
