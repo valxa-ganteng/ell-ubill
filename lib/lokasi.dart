@@ -24,7 +24,7 @@ class LokasiPage extends StatefulWidget {
   State<LokasiPage> createState() => _LokasiState();
 }
 
-class _LokasiState extends State<LokasiPage> {
+class _LokasiState extends State<LokasiPage> with WidgetsBindingObserver {
   Map<String, dynamic> data = {};
   Map<String, dynamic> profil = {};
   SharedPreferences? prefs;
@@ -32,30 +32,47 @@ class _LokasiState extends State<LokasiPage> {
   final peta = MapController();
   bool petaSiap = false;
   bool satelit = false;
-  bool bagi = true;
+  bool bagi = false;
   Position? pos;
   LatLng? titikAlamat;
   String alamat = 'Mencari alamat...';
   String cuaca = 'Cuaca';
   int? baterai;
+  bool mengisi = false;
+  bool online = true;
   String sinyal = '--';
   DateTime? diperbarui;
   DateTime hari = DateTime.now();
   double tinggi = 0.45;
+  int hitung = 0;
   StreamSubscription<Position>? aliran;
+  StreamSubscription<BatteryState>? aliranBaterai;
+  StreamSubscription<List<ConnectivityResult>>? aliranSinyal;
   Timer? detak;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     muat();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     aliran?.cancel();
+    aliranBaterai?.cancel();
+    aliranSinyal?.cancel();
     detak?.cancel();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && prefs != null) {
+      cekHp();
+      mulai();
+    }
   }
 
   Future<void> muat() async {
@@ -68,10 +85,16 @@ class _LokasiState extends State<LokasiPage> {
       profil = Map<String, dynamic>.from(
           jsonDecode(p.getString('profil') ?? '{}'));
       satelit = p.getBool('satelit') ?? false;
-      bagi = p.getBool('bagiLokasi') ?? true;
+      bagi = p.getBool('bagiLokasi') ?? false;
     });
-    detak = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (pos != null) catat(pos!);
+    aliranBaterai =
+        Battery().onBatteryStateChanged.listen((_) => cekHp(), onError: (_) {});
+    aliranSinyal = Connectivity()
+        .onConnectivityChanged
+        .listen((_) => cekHp(), onError: (_) {});
+    detak = Timer.periodic(const Duration(seconds: 5), (_) {
+      hitung++;
+      if (hitung % 6 == 0 && pos != null) catat(pos!);
       cekHp();
     });
     cekHp();
@@ -81,60 +104,86 @@ class _LokasiState extends State<LokasiPage> {
   Future<void> cekHp() async {
     try {
       final b = await Battery().batteryLevel;
+      final keadaan = await Battery().batteryState;
       final s = await Connectivity().checkConnectivity();
+      var ada = false;
+      try {
+        final r = await InternetAddress.lookup('google.com')
+            .timeout(const Duration(seconds: 3));
+        ada = r.isNotEmpty;
+      } catch (_) {}
       if (!mounted) return;
+      final baruOnline = ada && !online;
       setState(() {
         baterai = b;
-        sinyal = s.contains(ConnectivityResult.wifi)
-            ? 'WiFi'
-            : s.contains(ConnectivityResult.mobile)
-                ? 'Cell'
-                : 'Offline';
+        mengisi = keadaan == BatteryState.charging ||
+            keadaan == BatteryState.full;
+        online = ada;
+        sinyal = !ada
+            ? 'Offline'
+            : s.contains(ConnectivityResult.wifi)
+                ? 'WiFi'
+                : 'Cell';
       });
+      if (baruOnline && pos != null) {
+        final t = LatLng(pos!.latitude, pos!.longitude);
+        cariAlamat(t);
+        cariCuaca(t);
+      }
     } catch (_) {}
   }
 
+  void berhenti(String teks) {
+    aliran?.cancel();
+    aliran = null;
+    if (!mounted) return;
+    setState(() {
+      pos = null;
+      titikAlamat = null;
+      alamat = teks;
+    });
+  }
+
   Future<void> mulai() async {
+    bagi = prefs?.getBool('bagiLokasi') ?? false;
     if (!bagi) {
-      setState(() => alamat = 'Lokasi dimatikan di Setelan');
+      berhenti('Lokasi belum dinyalakan. Tekan di sini.');
       return;
     }
     try {
       if (!await Geolocator.isLocationServiceEnabled()) {
-        if (mounted) setState(() => alamat = 'Nyalakan GPS dulu');
+        berhenti('GPS mati. Tekan di sini.');
         return;
       }
       var izin = await Geolocator.checkPermission();
-      if (izin == LocationPermission.denied) {
-        izin = await Geolocator.requestPermission();
-      }
       if (izin == LocationPermission.denied ||
           izin == LocationPermission.deniedForever) {
-        if (mounted) setState(() => alamat = 'Izin lokasi belum diberikan');
+        berhenti('Izin lokasi belum diberikan. Tekan di sini.');
         return;
       }
       if (!mounted) return;
-      aliran?.cancel();
+      await aliran?.cancel();
+      if (!mounted) return;
       aliran = Geolocator.getPositionStream(
         locationSettings: const LocationSettings(
-            accuracy: LocationAccuracy.high, distanceFilter: 10),
+            accuracy: LocationAccuracy.high, distanceFilter: 5),
       ).listen(terima, onError: (_) {});
       terima(await Geolocator.getCurrentPosition());
     } catch (_) {}
   }
 
   void terima(Position p) {
-    if (!mounted) return;
+    if (!mounted || !bagi) return;
     final pertama = pos == null;
     setState(() => pos = p);
     final t = LatLng(p.latitude, p.longitude);
     if (pertama && petaSiap) peta.move(t, 16.5);
-    catat(p);
-    if (titikAlamat == null || jarak(titikAlamat!, t) > 50) {
+    if (titikAlamat == null || jarak(titikAlamat!, t) > 30) {
       titikAlamat = t;
       cariAlamat(t);
       cariCuaca(t);
     }
+    catat(p);
   }
 
   double jarak(LatLng a, LatLng b) => Geolocator.distanceBetween(
@@ -156,7 +205,7 @@ class _LokasiState extends State<LokasiPage> {
     try {
       final j = await ambil(
           'https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${t.latitude}&lon=${t.longitude}&accept-language=id');
-      if (!mounted) return;
+      if (!mounted || !bagi) return;
       setState(() => alamat = (j['display_name'] ?? 'Alamat tidak ditemukan'));
       final r = riwayat;
       if (r.isNotEmpty) {
@@ -268,12 +317,31 @@ class _LokasiState extends State<LokasiPage> {
 
   void segera() => pesan('Segera hadir');
 
+  Future<void> buka(String url) async {
+    await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+  }
+
+  Future<void> bukaPeta(double lat, double lng) =>
+      buka('https://www.google.com/maps/search/?api=1&query=$lat,$lng');
+
+  Future<void> bukaIzin() async {
+    await Navigator.push(
+        context, MaterialPageRoute(builder: (_) => const IzinPage()));
+    if (mounted) await mulai();
+  }
+
+  void tekanAlamat() {
+    if (pos == null) {
+      bukaIzin();
+    } else {
+      bukaPeta(pos!.latitude, pos!.longitude);
+    }
+  }
+
   Future<void> tampilanJalan() async {
     if (pos == null) return pesan('Lokasi belum ketemu');
-    await launchUrl(
-        Uri.parse(
-            'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${pos!.latitude},${pos!.longitude}'),
-        mode: LaunchMode.externalApplication);
+    await buka(
+        'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${pos!.latitude},${pos!.longitude}');
   }
 
   Future<void> halaman(
@@ -319,7 +387,8 @@ class _LokasiState extends State<LokasiPage> {
         ),
       );
 
-  Widget besar(String nilai, String satuan) => Column(children: [
+  Widget besar(String nilai, String satuan) =>
+      Column(mainAxisSize: MainAxisSize.min, children: [
         Text(nilai,
             style: const TextStyle(fontSize: 56, fontWeight: FontWeight.w800)),
         Text(satuan, style: const TextStyle(fontSize: 18)),
@@ -524,7 +593,9 @@ class _LokasiState extends State<LokasiPage> {
   void kustom() => halaman(
       'Perlindungan',
       (set) => [
-            menu(Icons.directions_car_rounded, 'Peringatan kecepatan',
+            menu(Icons.verified_user_rounded, 'Izin lokasi',
+                'GPS, izin aplikasi, bagikan lokasi', bukaIzin),
+            menu(Icons.speed_rounded, 'Peringatan kecepatan',
                 'Batas ${angka('cepat', 100).round()} km/h', kecepatan),
             menu(Icons.home_rounded, 'Peringatan Lokasi',
                 'Tiba atau meninggalkan tempat', peringatanTempat),
@@ -552,16 +623,13 @@ class _LokasiState extends State<LokasiPage> {
         ),
       );
 
-  Widget bulat(IconData ikon, Color warna, String judul, String isi,
-          VoidCallback aksi) =>
+  Widget bulat(Widget ikon, String judul, String isi, VoidCallback aksi) =>
       Expanded(
         child: InkWell(
           onTap: aksi,
           child: Column(children: [
             CircleAvatar(
-                radius: 26,
-                backgroundColor: Colors.white,
-                child: Icon(ikon, color: warna, size: 28)),
+                radius: 26, backgroundColor: Colors.white, child: ikon),
             const SizedBox(height: 6),
             Text(judul,
                 style: const TextStyle(
@@ -598,16 +666,17 @@ class _LokasiState extends State<LokasiPage> {
         ),
       );
 
-  Widget info(IconData ikon, Color warna, String teks) => Row(children: [
-        Icon(ikon, size: 22, color: warna),
-        const SizedBox(width: 4),
+  Widget info(Widget ikon, String teks) => Row(children: [
+        ikon,
+        const SizedBox(width: 6),
         Text(teks, style: const TextStyle(fontWeight: FontWeight.w700)),
       ]);
 
   String get lalu {
-    if (diperbarui == null) return '--';
+    if (!online) return 'offline';
+    if (pos == null || diperbarui == null) return 'di app ini';
     final m = DateTime.now().difference(diperbarui!).inMinutes;
-    return m < 1 ? 'baru saja' : '$m mnt lalu';
+    return m < 1 ? 'di app ini' : '$m mnt lalu';
   }
 
   ImageProvider? get fotoku {
@@ -615,47 +684,52 @@ class _LokasiState extends State<LokasiPage> {
     return f.isNotEmpty && File(f).existsSync() ? FileImage(File(f)) : null;
   }
 
-  Widget kartuTempat(Map<String, dynamic> t) => Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-            color: _abu, borderRadius: BorderRadius.circular(24)),
-        child: Row(children: [
-          Container(
-            width: 52,
-            height: 52,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-                color: const Color(0xFFFFE0E9),
-                borderRadius: BorderRadius.circular(14)),
-            child: const Text('🏠', style: TextStyle(fontSize: 28)),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(t['n'],
-                      style: const TextStyle(
-                          fontSize: 16, fontWeight: FontWeight.w800)),
-                  Text(t['a'] ?? 'Alamat belum disimpan',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12)),
-                ]),
-          ),
-          tombol(Icons.edit_outlined, () async {
-            final baru = await tanyaNama(t['n']);
-            if (baru == null || baru.isEmpty || !mounted) return;
-            final list = tempat;
-            final i = list.indexWhere(
-                (x) => x['n'] == t['n'] && x['lat'] == t['lat']);
-            if (i < 0) return;
-            list[i]['n'] = baru;
-            setState(() => data['tempat'] = list);
-            simpan();
-          }),
-        ]),
+  Widget kartuTempat(Map<String, dynamic> t) => GestureDetector(
+        onTap: () {
+          if (t['lat'] != null) bukaPeta(t['lat'], t['lng']);
+        },
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+              color: _abu, borderRadius: BorderRadius.circular(24)),
+          child: Row(children: [
+            Container(
+              width: 52,
+              height: 52,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                  color: const Color(0xFFFFE0E9),
+                  borderRadius: BorderRadius.circular(14)),
+              child: const Text('🏠', style: TextStyle(fontSize: 28)),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(t['n'],
+                        style: const TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.w800)),
+                    Text(t['a'] ?? 'Alamat belum disimpan',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12)),
+                  ]),
+            ),
+            tombol(Icons.edit_outlined, () async {
+              final baru = await tanyaNama(t['n']);
+              if (baru == null || baru.isEmpty || !mounted) return;
+              final list = tempat;
+              final i = list.indexWhere(
+                  (x) => x['n'] == t['n'] && x['lat'] == t['lat']);
+              if (i < 0) return;
+              list[i]['n'] = baru;
+              setState(() => data['tempat'] = list);
+              simpan();
+            }),
+          ]),
+        ),
       );
 
   List<Widget> daftarRiwayat() {
@@ -671,20 +745,23 @@ class _LokasiState extends State<LokasiPage> {
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SizedBox(width: 48, child: Text(pukul(a))),
           Expanded(
-            child: Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                  color: _abu, borderRadius: BorderRadius.circular(22)),
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(r['a'] ?? '', style: const TextStyle(fontSize: 13)),
-                    const SizedBox(height: 6),
-                    Text(
-                        '${pukul(a)}-${pukul(b)} | ${lama(b.difference(a).inMinutes)}',
-                        style: const TextStyle(
-                            fontSize: 12, color: Colors.black54)),
-                  ]),
+            child: GestureDetector(
+              onTap: () => bukaPeta(r['lat'], r['lng']),
+              child: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                    color: _abu, borderRadius: BorderRadius.circular(22)),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(r['a'] ?? '', style: const TextStyle(fontSize: 13)),
+                      const SizedBox(height: 6),
+                      Text(
+                          '${pukul(a)}-${pukul(b)} | ${lama(b.difference(a).inMinutes)}',
+                          style: const TextStyle(
+                              fontSize: 12, color: Colors.black54)),
+                    ]),
+              ),
             ),
           ),
         ]),
@@ -770,34 +847,33 @@ class _LokasiState extends State<LokasiPage> {
             Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  info(Icons.smartphone_rounded, Colors.black45, lalu),
-                  info(
-                      Icons.battery_charging_full_rounded,
-                      (baterai ?? 100) < 20
-                          ? Colors.red
-                          : const Color(0xFF22B573),
+                  info(ikonHp(22), lalu),
+                  info(ikonBaterai(22, baterai ?? 100, mengisi),
                       '${baterai ?? '--'}%'),
-                  info(Icons.signal_cellular_alt_rounded, ungu, sinyal),
+                  info(ikonSinyal(22, online), sinyal),
                 ]),
             const SizedBox(height: 14),
-            Container(
-              clipBehavior: Clip.antiAlias,
-              decoration: BoxDecoration(
-                  color: const Color(0xFFEFF6FF),
-                  borderRadius: BorderRadius.circular(22)),
-              child: CustomPaint(
-                painter: _Motif(),
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Row(children: [
-                    Expanded(
-                        child: Text(alamat,
-                            style: const TextStyle(fontSize: 13))),
-                    const SizedBox(width: 10),
-                    const CircleAvatar(
-                        backgroundColor: Colors.white,
-                        child: Text('🏠', style: TextStyle(fontSize: 20))),
-                  ]),
+            GestureDetector(
+              onTap: tekanAlamat,
+              child: Container(
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                    color: const Color(0xFFEFF6FF),
+                    borderRadius: BorderRadius.circular(22)),
+                child: CustomPaint(
+                  painter: _Motif(),
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Row(children: [
+                      Expanded(
+                          child: Text(alamat,
+                              style: const TextStyle(fontSize: 13))),
+                      const SizedBox(width: 10),
+                      const CircleAvatar(
+                          backgroundColor: Colors.white,
+                          child: Text('🏠', style: TextStyle(fontSize: 20))),
+                    ]),
+                  ),
                 ),
               ),
             ),
@@ -836,23 +912,22 @@ class _LokasiState extends State<LokasiPage> {
                           style: const TextStyle(fontSize: 13)),
                     const SizedBox(height: 14),
                     Row(children: [
-                      bulat(Icons.home_rounded, const Color(0xFFFF6F91),
-                          'Tempat', '${list.length}', peringatanTempat),
                       bulat(
-                          Icons.directions_car_rounded,
-                          const Color(0xFF4F8CF6),
-                          'Kecepatan',
-                          '${angka('cepat', 100).round()}',
-                          kecepatan),
+                          const Icon(Icons.home_rounded,
+                              color: Color(0xFFFF6F91), size: 28),
+                          'Tempat',
+                          '${list.length}',
+                          peringatanTempat),
+                      bulat(ikonKecepatan(30), 'Kecepatan',
+                          '${angka('cepat', 100).round()}', kecepatan),
                       bulat(
-                          Icons.battery_5_bar_rounded,
-                          const Color(0xFF22B573),
+                          ikonBaterai(28, baterai ?? 100, mengisi),
                           'Baterai',
                           data['batOn'] == true ? 'Aktif' : 'Mati',
                           kustom),
                       bulat(
-                          Icons.favorite_rounded,
-                          const Color(0xFFFF5C7A),
+                          const Icon(Icons.favorite_rounded,
+                              color: Color(0xFFFF5C7A), size: 28),
                           'Terdekat',
                           '${angka('dekat', 300).round()} m',
                           terdekat),
@@ -950,8 +1025,9 @@ class _LokasiState extends State<LokasiPage> {
             TileLayer(
               key: ValueKey(satelit),
               urlTemplate: satelit ? petaSatelit : petaBiasa,
-              userAgentPackageName: 'com.example.ell_ubill',
-              retinaMode: !satelit && RetinaMode.isHighDensity(context),
+              userAgentPackageName: 'com.valxa.ellubill',
+              retinaMode: RetinaMode.isHighDensity(context),
+              maxNativeZoom: 19,
             ),
             if (titik != null)
               CircleLayer(circles: [
@@ -1030,7 +1106,7 @@ class _LokasiState extends State<LokasiPage> {
           Positioned(
             left: 72,
             bottom: badan * tinggi + 4,
-            child: Text(satelit ? '© Esri' : '© OpenStreetMap © CARTO',
+            child: Text(kreditPeta,
                 style: TextStyle(
                     fontSize: 9,
                     color: satelit ? Colors.white : Colors.black45)),
