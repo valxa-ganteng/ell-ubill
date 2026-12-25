@@ -284,7 +284,10 @@ class _HomeState extends State<Home> {
                 const WishlistPage(),
                 const ProfilPage(),
               ][tab],
-        bottomNavigationBar: NavigationBar(
+        // Naik di atas navigation bar ponsel (mode edge-to-edge).
+        bottomNavigationBar: SafeArea(
+          top: false,
+          child: NavigationBar(
           selectedIndex: tab,
           onDestinationSelected: (i) {
             setState(() => tab = i);
@@ -312,6 +315,7 @@ class _HomeState extends State<Home> {
               label: 'Profil',
             ),
           ],
+          ),
         ),
       );
 }

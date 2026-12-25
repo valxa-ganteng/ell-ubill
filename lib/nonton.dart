@@ -1778,7 +1778,7 @@ class _PemilihPlatformState extends State<PemilihPlatformPage> {
           ),
           Positioned(
             right: 20,
-            bottom: 20,
+            bottom: 20 + MediaQuery.paddingOf(context).bottom,
             child: Material(
               color: Colors.white,
               shape: const CircleBorder(),
@@ -2532,7 +2532,9 @@ class _RuangNontonState extends State<RuangNontonPage> {
       );
 
   Widget _kepala() => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        // Ruang di bawah status bar supaya tombol X/gear tidak tertutup.
+        padding: EdgeInsets.fromLTRB(
+            12, 10 + MediaQuery.paddingOf(context).top, 12, 10),
         color: _surface,
         child: Row(children: [
           _tombolKepala(Icons.close, _keluarDialog),
@@ -2918,8 +2920,13 @@ class _RuangNontonState extends State<RuangNontonPage> {
           onPressed: onTap,
           icon: Icon(ikon, color: Colors.white, size: 20),
         );
+    // Naik di atas navigation bar ponsel dan keyboard.
+    final bawahSistem = MediaQuery.paddingOf(context).bottom;
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    final bawahBilah =
+        (keyboard > bawahSistem ? keyboard : bawahSistem) + 10;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: EdgeInsets.fromLTRB(12, 10, 12, bawahBilah),
       child: Row(children: [
         Material(
           color: Colors.white,
@@ -3455,7 +3462,9 @@ Widget _kepalaPengaturanProfil({
       );
 
   return Container(
-    padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+    // Ruang di bawah status bar ponsel supaya tombol kembali tidak tertutup.
+    padding: EdgeInsets.fromLTRB(
+        16, 12 + MediaQuery.paddingOf(context).top, 16, 12),
     decoration: BoxDecoration(
       color: _surface.withValues(alpha: 0.45),
       border: Border(
@@ -4056,7 +4065,8 @@ class _PengaturanNontonState extends State<PengaturanNontonPage> {
             ),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                padding: EdgeInsets.fromLTRB(
+                    16, 16, 16, 24 + MediaQuery.paddingOf(context).bottom),
                 children: [
                   _judulSeksi('Akun Saya'),
                   _kotak([
@@ -4914,7 +4924,8 @@ class _ProfilNontonState extends State<ProfilNontonPage> {
             Expanded(
               child: ListView(
                 controller: _listCtrl,
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+                padding: EdgeInsets.fromLTRB(
+                    16, 16, 16, 32 + MediaQuery.paddingOf(context).bottom),
                 children: [
                   _pratinjau(),
                   const SizedBox(height: 28),
