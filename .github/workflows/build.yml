@@ -61,6 +61,14 @@ jobs:
           if [ -z "$KUNCI_MAPS" ]; then echo "Secret KUNCI_MAPS belum ada"; exit 1; fi
           sed -i "s|</application>|<meta-data android:name=\"com.google.android.geo.API_KEY\" android:value=\"$KUNCI_MAPS\"/>\n    </application>|" android/app/src/main/AndroidManifest.xml
       - run: printf '\nandroid {\n    lint {\n        checkReleaseBuilds = false\n    }\n}\n' >> android/app/build.gradle.kts
+      - name: Pasang Firebase
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then echo "Secret GOOGLE_SERVICES_JSON belum ada"; exit 1; fi
+          echo "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+          sed -i '/id("org.jetbrains.kotlin.android")/a\    id("com.google.gms.google-services") version "4.4.2" apply false' android/settings.gradle.kts
+          sed -i '/id("kotlin-android")/a\    id("com.google.gms.google-services")' android/app/build.gradle.kts
       - run: flutter pub get
       - name: Bangun APK
         shell: bash
