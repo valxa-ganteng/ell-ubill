@@ -241,15 +241,19 @@ class _IzinState extends State<IzinPage> with WidgetsBindingObserver {
   }
 
   Future<void> cek() async {
-    final g = await Geolocator.isLocationServiceEnabled();
-    final i = await Geolocator.checkPermission();
-    final p = await SharedPreferences.getInstance();
-    if (!mounted) return;
-    setState(() {
-      gps = g;
-      izin = i;
-      bagi = p.getBool('bagiLokasi') ?? false;
-    });
+    // Dibungkus try agar error dari layanan lokasi atau penyimpanan
+    // tidak menjadi exception yang tidak tertangani.
+    try {
+      final g = await Geolocator.isLocationServiceEnabled();
+      final i = await Geolocator.checkPermission();
+      final p = await SharedPreferences.getInstance();
+      if (!mounted) return;
+      setState(() {
+        gps = g;
+        izin = i;
+        bagi = p.getBool('bagiLokasi') ?? false;
+      });
+    } catch (_) {}
   }
 
   Widget kartu(IconData i, Color warna, String judul, bool ok, String isi,
