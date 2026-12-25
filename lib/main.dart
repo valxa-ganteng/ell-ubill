@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'beranda.dart';
@@ -8,29 +9,33 @@ import 'momen.dart';
 import 'profil.dart';
 import 'wishlist.dart';
 
-void main() => runApp(MaterialApp(
-      title: 'Ell & Ubill',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF333333),
-          dynamicSchemeVariant: DynamicSchemeVariant.monochrome,
-          primary: const Color(0xFF333333),
-          surface: Colors.white,
-          onSurface: const Color(0xFF222222),
-          surfaceContainerHigh: Colors.white,
-          surfaceTint: Colors.transparent,
-        ),
-        scaffoldBackgroundColor: Colors.white,
-        appBarTheme: const AppBarTheme(backgroundColor: Colors.white, scrolledUnderElevation: 0),
-        navigationBarTheme: const NavigationBarThemeData(
-            backgroundColor: Colors.white, indicatorColor: Color(0xFFEEEEEE)),
-        floatingActionButtonTheme: const FloatingActionButtonThemeData(
-            backgroundColor: Color(0xFF333333), foregroundColor: Colors.white),
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp();
+  runApp(MaterialApp(
+    title: 'Ell & Ubill',
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(
+      useMaterial3: true,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: const Color(0xFF333333),
+        dynamicSchemeVariant: DynamicSchemeVariant.monochrome,
+        primary: const Color(0xFF333333),
+        surface: Colors.white,
+        onSurface: const Color(0xFF222222),
+        surfaceContainerHigh: Colors.white,
+        surfaceTint: Colors.transparent,
       ),
-      home: const Home(),
-    ));
+      scaffoldBackgroundColor: Colors.white,
+      appBarTheme: const AppBarTheme(backgroundColor: Colors.white, scrolledUnderElevation: 0),
+      navigationBarTheme: const NavigationBarThemeData(
+          backgroundColor: Colors.white, indicatorColor: Color(0xFFEEEEEE)),
+      floatingActionButtonTheme: const FloatingActionButtonThemeData(
+          backgroundColor: Color(0xFF333333), foregroundColor: Colors.white),
+    ),
+    home: const Home(),
+  ));
+}
 
 const abu = Color(0xFFF6F6F6);
 
@@ -236,10 +241,26 @@ class _HomeState extends State<Home> {
             muat();
           },
           destinations: const [
-            NavigationDestination(icon: Icon(Icons.favorite_outline_rounded), label: 'Kita'),
-            NavigationDestination(icon: Icon(Icons.movie_outlined), label: 'Nonton'),
-            NavigationDestination(icon: Icon(Icons.bookmark_border_rounded), label: 'Wishlist'),
-            NavigationDestination(icon: Icon(Icons.person_outline_rounded), label: 'Profil'),
+            NavigationDestination(
+              icon: Icon(Icons.favorite_outline_rounded),
+              selectedIcon: Icon(Icons.favorite_rounded),
+              label: 'Kita',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.movie_outlined),
+              selectedIcon: Icon(Icons.movie_rounded),
+              label: 'Nonton',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.bookmark_border_rounded),
+              selectedIcon: Icon(Icons.bookmark_rounded),
+              label: 'Wishlist',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.person_outline_rounded),
+              selectedIcon: Icon(Icons.person_rounded),
+              label: 'Profil',
+            ),
           ],
         ),
       );
