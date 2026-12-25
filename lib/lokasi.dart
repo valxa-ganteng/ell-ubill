@@ -6,8 +6,10 @@ import 'dart:ui' as ui;
 import 'package:battery_plus/battery_plus.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:network_info_plus/network_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'lapisan.dart';
@@ -236,6 +238,23 @@ class _LokasiState extends State<LokasiPage>
     } catch (_) {}
   }
 
+  /// Nama WiFi, atau nama operator untuk data seluler. Null jika tidak bisa
+  /// dibaca, sehingga tampilan kembali ke 'WiFi' atau 'Cell'.
+  Future<String?> namaJaringan(bool wifi) async {
+    try {
+      final mentah = wifi
+          ? await NetworkInfo().getWifiName()
+          : await const MethodChannel('ellubill/operator')
+              .invokeMethod<String>('nama');
+      final n = (mentah ?? '').replaceAll('"', '').trim();
+      if (n.isEmpty || n == '<unknown ssid>') return null;
+      // Dipotong supaya baris status tidak melebar melewati layar.
+      return n.length > 12 ? '${n.substring(0, 11)}…' : n;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> cekHp() async {
     cekLokasi();
     try {
@@ -248,6 +267,8 @@ class _LokasiState extends State<LokasiPage>
             .timeout(const Duration(seconds: 3));
         ada = r.isNotEmpty;
       } catch (_) {}
+      final pakaiWifi = s.contains(ConnectivityResult.wifi);
+      final jaringan = ada ? await namaJaringan(pakaiWifi) : null;
       if (!mounted) return;
       final baruOnline = ada && !online;
       setState(() {
@@ -257,9 +278,7 @@ class _LokasiState extends State<LokasiPage>
         online = ada;
         sinyal = !ada
             ? 'Offline'
-            : s.contains(ConnectivityResult.wifi)
-                ? 'WiFi'
-                : 'Cell';
+            : jaringan ?? (pakaiWifi ? 'WiFi' : 'Cell');
       });
       if (baruOnline && pos != null) {
         final t = LatLng(pos!.latitude, pos!.longitude);
