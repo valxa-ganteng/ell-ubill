@@ -14,8 +14,17 @@ jobs:
           channel: stable
       - run: flutter create --platforms=android --project-name ell_ubill .
       - run: sed -i 's/android:label="ell_ubill"/android:label="Ell \&amp; Ubill"/' android/app/src/main/AndroidManifest.xml
-      - name: Izin internet dan lokasi
-        run: sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"\/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"\/>\n    <application/' android/app/src/main/AndroidManifest.xml
+      - name: Izin aplikasi
+        run: |
+          for IZIN in INTERNET ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACTIVITY_RECOGNITION POST_NOTIFICATIONS REQUEST_IGNORE_BATTERY_OPTIMIZATIONS; do
+            sed -i "s/<application/<uses-permission android:name=\"android.permission.$IZIN\"\/>\n    <application/" android/app/src/main/AndroidManifest.xml
+          done
+      - name: Pasang kunci Google Maps
+        env:
+          KUNCI_MAPS: ${{ secrets.KUNCI_MAPS }}
+        run: |
+          if [ -z "$KUNCI_MAPS" ]; then echo "Secret KUNCI_MAPS belum ada"; exit 1; fi
+          sed -i "s|</application>|<meta-data android:name=\"com.google.android.geo.API_KEY\" android:value=\"$KUNCI_MAPS\"/>\n    </application>|" android/app/src/main/AndroidManifest.xml
       - run: printf '\nandroid {\n    lint {\n        checkReleaseBuilds = false\n    }\n}\n' >> android/app/build.gradle.kts
       - run: flutter pub get
       - name: Bangun APK
