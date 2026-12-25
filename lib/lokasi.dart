@@ -82,6 +82,8 @@ class _LokasiState extends State<LokasiPage>
   Offset? letak; // posisi penanda di layar, dihitung oleh peta
   bool bergeser = false;
   BitmapDescriptor? ikonAku;
+  String? masalah; // GPS mati, izin mati, atau lokasi dimatikan
+  StreamSubscription<ServiceStatus>? aliranGps;
 
   StreamSubscription<Position>? aliran;
   StreamSubscription<BatteryState>? aliranBaterai;
@@ -101,6 +103,7 @@ class _LokasiState extends State<LokasiPage>
     aliran?.cancel();
     aliranBaterai?.cancel();
     aliranSinyal?.cancel();
+    aliranGps?.cancel();
     detak?.cancel();
     denyut.dispose();
     kamera.dispose();
@@ -141,6 +144,8 @@ class _LokasiState extends State<LokasiPage>
         Battery().onBatteryStateChanged.listen((_) => cekHp(), onError: (_) {});
     aliranSinyal = Connectivity()
         .onConnectivityChanged
+        .listen((_) => cekHp(), onError: (_) {});
+    aliranGps = Geolocator.getServiceStatusStream()
         .listen((_) => cekHp(), onError: (_) {});
     detak = Timer.periodic(const Duration(seconds: 5), (_) {
       hitung++;
@@ -210,7 +215,29 @@ class _LokasiState extends State<LokasiPage>
     } catch (_) {}
   }
 
+  Future<void> cekLokasi() async {
+    try {
+      final layanan = await Geolocator.isLocationServiceEnabled();
+      final izin = await Geolocator.checkPermission();
+      if (!mounted) return;
+      final baru = !(prefs?.getBool('bagiLokasi') ?? false)
+          ? 'Lokasi off'
+          : !layanan
+              ? 'GPS mati'
+              : izin == LocationPermission.denied ||
+                      izin == LocationPermission.deniedForever
+                  ? 'Izin mati'
+                  : null;
+      if (baru == masalah) return;
+      final sebelumnya = masalah;
+      setState(() => masalah = baru);
+      // mulai() sendiri yang menghentikan aliran dan mengisi teks alamat.
+      if (baru != null || sebelumnya != null) await mulai();
+    } catch (_) {}
+  }
+
   Future<void> cekHp() async {
+    cekLokasi();
     try {
       final b = await Battery().batteryLevel;
       final keadaan = await Battery().batteryState;
@@ -1144,8 +1171,26 @@ class _LokasiState extends State<LokasiPage>
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              info(ikonHp(22), lalu),
-              info(ikonBaterai(22, baterai ?? 100, mengisi),
+              info(
+                  masalah == null
+                      ? ikonHp(22)
+                      : const Icon(Icons.location_off_rounded,
+                          size: 22, color: Color(0xFFEF4444)),
+                  masalah ?? lalu),
+              info(
+                  AnimatedBuilder(
+                    animation: denyut,
+                    builder: (_, __) {
+                      final isi = baterai ?? 100;
+                      // Saat dicas, isi baterai naik berulang.
+                      return ikonBaterai(
+                          22,
+                          mengisi
+                              ? (isi + (100 - isi) * denyut.value).round()
+                              : isi,
+                          mengisi);
+                    },
+                  ),
                   '${baterai ?? '--'}%'),
               info(ikonSinyal(22, online), sinyal),
             ],
