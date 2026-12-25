@@ -1,6 +1,11 @@
 name: ell_ubill
+description: Aplikasi pribadi Ell & Ubill
+publish_to: "none"
+version: 1.0.0+1
+
 environment:
   sdk: ">=3.3.0 <4.0.0"
+
 dependencies:
   flutter:
     sdk: flutter
@@ -20,5 +25,13 @@ dependencies:
   firebase_core: ^3.6.0
   cloud_firestore: ^5.4.0
   firebase_auth: ^5.3.0
+  webview_flutter: ^4.10.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
 flutter:
   uses-material-design: true
+  assets:
+    - assets/nonton/
