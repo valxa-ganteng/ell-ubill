@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'package:battery_plus/battery_plus.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
@@ -78,6 +79,9 @@ class _LokasiState extends State<LokasiPage>
   DateTime? diperbarui;
   DateTime hari = DateTime.now();
   int hitung = 0;
+  Offset? letak; // posisi penanda di layar, dihitung oleh peta
+  bool bergeser = false;
+  BitmapDescriptor? ikonAku;
 
   StreamSubscription<Position>? aliran;
   StreamSubscription<BatteryState>? aliranBaterai;
@@ -145,6 +149,65 @@ class _LokasiState extends State<LokasiPage>
     });
     cekHp();
     mulai();
+    buatIkon();
+  }
+
+  /// Gambar foto profil sebagai marker asli peta, supaya ikut bergerak
+  /// saat peta digeser.
+  Future<void> buatIkon() async {
+    try {
+      final dpr = View.of(context).devicePixelRatio;
+      const ukuran = 56.0;
+      final sisi = (ukuran * dpr).round();
+      final rekam = ui.PictureRecorder();
+      final canvas = Canvas(rekam);
+      canvas.scale(dpr);
+      const pusat = Offset(ukuran / 2, ukuran / 2);
+      final dalam = Rect.fromCircle(center: pusat, radius: ukuran / 2 - 3);
+      canvas.drawCircle(pusat, ukuran / 2, Paint()..color = Colors.white);
+      canvas.drawOval(dalam, Paint()..color = const Color(0xFFEDE7FF));
+
+      ui.Image? foto;
+      final f = (profil['a_foto'] ?? '').toString();
+      if (f.isNotEmpty && File(f).existsSync()) {
+        try {
+          final codec = await ui.instantiateImageCodec(
+              await File(f).readAsBytes(),
+              targetWidth: sisi * 2);
+          foto = (await codec.getNextFrame()).image;
+        } catch (_) {}
+      }
+      if (foto != null) {
+        canvas.clipPath(Path()..addOval(dalam));
+        paintImage(canvas: canvas, rect: dalam, image: foto, fit: BoxFit.cover);
+      } else {
+        canvas.drawCircle(pusat, 10, Paint()..color = ungu);
+      }
+
+      final gambarJadi = await rekam.endRecording().toImage(sisi, sisi);
+      final bytes =
+          await gambarJadi.toByteData(format: ui.ImageByteFormat.png);
+      if (!mounted || bytes == null) return;
+      setState(() => ikonAku = BitmapDescriptor.bytes(
+          bytes.buffer.asUint8List(),
+          width: ukuran,
+          height: ukuran));
+    } catch (_) {}
+  }
+
+  /// Minta posisi layar langsung ke peta untuk animasi penanda.
+  Future<void> letakkan() async {
+    final m = map, p = pos;
+    if (m == null || p == null || !mounted) return;
+    // Android mengembalikan piksel fisik, iOS sudah piksel logis.
+    final skala =
+        Platform.isAndroid ? MediaQuery.of(context).devicePixelRatio : 1.0;
+    try {
+      final s =
+          await m.getScreenCoordinate(LatLng(p.latitude, p.longitude));
+      if (!mounted) return;
+      setState(() => letak = Offset(s.x / skala, s.y / skala));
+    } catch (_) {}
   }
 
   Future<void> cekHp() async {
@@ -222,6 +285,7 @@ class _LokasiState extends State<LokasiPage>
     if (!mounted || !bagi) return;
     final pertama = pos == null;
     setState(() => pos = p);
+    letakkan();
     final t = LatLng(p.latitude, p.longitude);
     prefs?.setDouble('lat', p.latitude);
     prefs?.setDouble('lng', p.longitude);
@@ -832,20 +896,6 @@ class _LokasiState extends State<LokasiPage>
     ]);
   }
 
-  Offset diLayar(LatLng t, CameraPosition k, double lebar, double tinggiPeta) {
-    double x(double lng) => (lng + 180) / 360;
-    double y(double lat) {
-      final s = math.sin(lat * math.pi / 180);
-      return 0.5 - math.log((1 + s) / (1 - s)) / (4 * math.pi);
-    }
-
-    final skala = 256 * math.pow(2, k.zoom).toDouble();
-    return Offset(
-      lebar / 2 + (x(t.longitude) - x(k.target.longitude)) * skala,
-      tinggiPeta / 2 + (y(t.latitude) - y(k.target.latitude)) * skala,
-    );
-  }
-
   Widget info(Widget ikon, String teks) =>
       Row(mainAxisSize: MainAxisSize.min, children: [
         ikon,
@@ -1278,8 +1328,26 @@ class _LokasiState extends State<LokasiPage>
               mapToolbarEnabled: false,
               myLocationButtonEnabled: false,
               compassEnabled: false,
-              onMapCreated: (c) => map = c,
+              onMapCreated: (c) {
+                map = c;
+                letakkan();
+              },
+              onCameraMoveStarted: () => setState(() => bergeser = true),
               onCameraMove: (k) => kamera.value = k,
+              onCameraIdle: () async {
+                await letakkan();
+                if (mounted) setState(() => bergeser = false);
+              },
+              markers: {
+                if (titik != null && ikonAku != null)
+                  Marker(
+                    markerId: const MarkerId('aku'),
+                    position: titik,
+                    icon: ikonAku!,
+                    anchor: const Offset(0.5, 0.5),
+                    consumeTapEvents: true,
+                  ),
+              },
               circles: {
                 for (var i = 0; i < daftar.length; i++)
                   if (daftar[i]['lat'] is num && daftar[i]['lng'] is num)
@@ -1317,26 +1385,15 @@ class _LokasiState extends State<LokasiPage>
               ),
             ),
           ),
-          if (titik != null)
-            Positioned.fill(
-              child: IgnorePointer(
-                child: ValueListenableBuilder<CameraPosition>(
-                  valueListenable: kamera,
-                  builder: (_, k, __) {
-                    final o = diLayar(
-                        titik, k, ukuran.maxWidth, badan - jarakBawah);
-                    return Stack(children: [
-                      Positioned(
-                        left: o.dx - 90,
-                        top: o.dy - 110,
-                        width: 180,
-                        height: 220,
-                        child: penanda(),
-                      ),
-                    ]);
-                  },
-                ),
-              ),
+          // Animasi penanda hanya tampil saat peta diam. Saat digeser,
+          // marker asli di peta yang terlihat.
+          if (titik != null && letak != null && !bergeser)
+            Positioned(
+              left: letak!.dx - 90,
+              top: letak!.dy - 110,
+              width: 180,
+              height: 220,
+              child: IgnorePointer(child: penanda()),
             ),
           Positioned(
             top: atas + 10,
