@@ -1417,7 +1417,6 @@ class _EfekCuaca extends CustomPainter {
     final areaTinggi = s.height * 0.55;
 
     if (kode == 0) {
-      // Cerah: cahaya matahari berdenyut halus
       final pulse = 0.5 + 0.5 * math.sin(t * math.pi * 2);
       final center = Offset(s.width * 0.85, areaTinggi * 0.18);
       final r = 90.0 + pulse * 18.0;
@@ -1433,7 +1432,6 @@ class _EfekCuaca extends CustomPainter {
     }
 
     if (kode <= 48) {
-      // Berawan / Berkabut: awan tipis melayang pelan
       final awanPaint = Paint()
         ..color = Colors.white.withValues(alpha: kode <= 3 ? 0.35 : 0.48);
       for (var i = 0; i < 3; i++) {
@@ -1450,7 +1448,6 @@ class _EfekCuaca extends CustomPainter {
       return;
     }
 
-    // Hujan / Gerimis / Badai Petir
     final hujanPaint = Paint()
       ..color = const Color(0xFF3B82F6).withValues(alpha: 0.32)
       ..strokeWidth = 1.6
