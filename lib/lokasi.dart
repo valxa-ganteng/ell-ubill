@@ -29,6 +29,18 @@ const _gayaPeta = '''
 ]
 ''';
 
+/// Membaca string JSON menjadi Map. Kosong, null, rusak, atau bukan Map
+/// menghasilkan Map kosong supaya aplikasi tidak crash.
+Map<String, dynamic> _bacaMap(String? raw) {
+  if (raw == null || raw.isEmpty) return {};
+  try {
+    final v = jsonDecode(raw);
+    return v is Map ? Map<String, dynamic>.from(v) : {};
+  } catch (_) {
+    return {};
+  }
+}
+
 class LokasiPage extends StatefulWidget {
   const LokasiPage({super.key});
 
@@ -104,12 +116,15 @@ class _LokasiState extends State<LokasiPage>
     final p = await SharedPreferences.getInstance();
     if (!mounted) return;
     final lat = p.getDouble('lat'), lng = p.getDouble('lng');
+    // Semua parsing dilakukan sebelum setState supaya data rusak tidak
+    // menghentikan setState di tengah jalan.
+    final dataBaru = _bacaMap(p.getString('lokasi'));
+    final profilBaru = _bacaMap(p.getString('profil'));
+
     setState(() {
       prefs = p;
-      data = Map<String, dynamic>.from(
-          jsonDecode(p.getString('lokasi') ?? '{}'));
-      profil = Map<String, dynamic>.from(
-          jsonDecode(p.getString('profil') ?? '{}'));
+      data = dataBaru;
+      profil = profilBaru;
       satelit = p.getBool('satelit') ?? false;
       tampilKecepatan = p.getBool('tampilKecepatan') ?? true;
       tampilStatus = p.getBool('tampilStatus') ?? true;
@@ -258,7 +273,8 @@ class _LokasiState extends State<LokasiPage>
       final j = await ambil(
           'https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${t.latitude}&lon=${t.longitude}&accept-language=id');
       if (!mounted || !bagi) return;
-      setState(() => alamat = (j['display_name'] ?? 'Alamat tidak ditemukan'));
+      setState(() =>
+          alamat = (j['display_name'] ?? 'Alamat tidak ditemukan').toString());
       final r = riwayat;
       if (r.isNotEmpty) {
         r.last['a'] = alamat;
@@ -310,8 +326,13 @@ class _LokasiState extends State<LokasiPage>
     return const Icon(Icons.grain_rounded, size: 14, color: Color(0xFF3B82F6));
   }
 
-  List> get riwayat =>
-      List>.from((data['riwayat'] ?? []) as List);
+  // Hanya entri Map yang diambil. whereType menjaga identitas Map,
+  // jadi perubahan pada r.last tetap tersimpan lewat data['riwayat'].
+  List<Map<String, dynamic>> get riwayat {
+    final v = data['riwayat'];
+    if (v is! List) return [];
+    return List<Map<String, dynamic>>.from(v.whereType<Map<String, dynamic>>());
+  }
 
   void catat(Position p) {
     if (!bagi || !mounted) return;
@@ -319,8 +340,12 @@ class _LokasiState extends State<LokasiPage>
     final r = riwayat;
     final t = LatLng(p.latitude, p.longitude);
     final lanjut = r.isNotEmpty &&
-        kini.difference(DateTime.fromMillisecondsSinceEpoch(r.last['s'])).inMinutes < 3 &&
-        jarak(LatLng(r.last['lat'], r.last['lng']), t) < 100;
+        kini.difference(DateTime.fromMillisecondsSinceEpoch(r.last['s'] as int)).inMinutes < 3 &&
+        jarak(
+              LatLng((r.last['lat'] as num).toDouble(), (r.last['lng'] as num).toDouble()),
+              t,
+            ) <
+            100;
     if (lanjut) {
       r.last['s'] = kini.millisecondsSinceEpoch;
     } else {
@@ -345,24 +370,31 @@ class _LokasiState extends State<LokasiPage>
   }
 
   String get nama {
-    final n = (profil['p_nama'] ?? '') as String;
+    final n = (profil['p_nama'] ?? '').toString();
     return n.isEmpty ? 'Pasangan' : n;
   }
 
   String get namaku {
-    final n = (profil['a_nama'] ?? '') as String;
+    final n = (profil['a_nama'] ?? '').toString();
     return n.isEmpty ? 'Aku' : n;
   }
 
-  List> get tempat =>
-      List>.from((data['tempat'] ?? []) as List);
+  List<Map<String, dynamic>> get tempat {
+    final v = data['tempat'];
+    if (v is! List) return [];
+    return List<Map<String, dynamic>>.from(v.whereType<Map<String, dynamic>>());
+  }
 
   Map<String, dynamic>? get diTempat {
     if (pos == null) return null;
     final t = LatLng(pos!.latitude, pos!.longitude);
     for (final x in tempat) {
-      if (x['lat'] != null &&
-          jarak(LatLng(x['lat'], x['lng']), t) <= ((x['r'] ?? 100) as num)) {
+      final lat = x['lat'];
+      final lng = x['lng'];
+      if (lat is! num || lng is! num) continue;
+      final radius = x['r'];
+      final batas = radius is num ? radius.toDouble() : 100.0;
+      if (jarak(LatLng(lat.toDouble(), lng.toDouble()), t) <= batas) {
         return x;
       }
     }
@@ -378,11 +410,15 @@ class _LokasiState extends State<LokasiPage>
   String get tinggal {
     final r = riwayat;
     if (pos == null || r.isEmpty) return 'Mencari...';
-    return 'Tinggal ${lama((r.last['s'] - r.last['m']) ~/ 60000)}';
+    final s = (r.last['s'] as num).toInt();
+    final m = (r.last['m'] as num).toInt();
+    return 'Tinggal ${lama((s - m) ~/ 60000)}';
   }
 
-  double angka(String k, double awal) =>
-      ((data[k] ?? awal) as num).toDouble();
+  double angka(String k, double awal) {
+    final v = data[k];
+    return v is num ? v.toDouble() : awal;
+  }
 
   void pesan(String t) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
@@ -394,7 +430,7 @@ class _LokasiState extends State<LokasiPage>
     await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
   }
 
-  Future<void> bukaPeta(double lat, double lng) =>
+  Future<void> bukaPeta(num lat, num lng) =>
       buka('https://www.google.com/maps/search/?api=1&query=$lat,$lng');
 
   Future<void> bukaIzin() async {
@@ -557,7 +593,7 @@ class _LokasiState extends State<LokasiPage>
 
   Widget waktu(String k, int awal, IconData ikon, String judul,
       StateSetter set) {
-    final m = (data[k] ?? awal) as int;
+    final m = angka(k, awal.toDouble()).toInt();
     return Expanded(
       child: InkWell(
         onTap: () async {
@@ -584,8 +620,8 @@ class _LokasiState extends State<LokasiPage>
   }
 
   void tidur() => halaman('Laporan tidur', (set) {
-        final a = (data['tidur'] ?? 1380) as int;
-        final b = (data['bangun'] ?? 420) as int;
+        final a = angka('tidur', 1380).toInt();
+        final b = angka('bangun', 420).toInt();
         final d = (b - a + 1440) % 1440;
         return [
           const Center(child: Text('😴', style: TextStyle(fontSize: 64))),
@@ -617,7 +653,7 @@ class _LokasiState extends State<LokasiPage>
     final titik = pos != null
         ? LatLng(pos!.latitude, pos!.longitude)
         : kamera.value.target;
-    final hasil = await Navigator.push>(
+    final hasil = await Navigator.push<Map<String, dynamic>>(
       context,
       MaterialPageRoute(
         builder: (_) => TambahTempatPage(
@@ -660,7 +696,7 @@ class _LokasiState extends State<LokasiPage>
               child: ListTile(
                 leading: Text(emojiTempat(list[i]),
                     style: const TextStyle(fontSize: 26)),
-                title: Text(list[i]['n'] as String),
+                title: Text((list[i]['n'] ?? '').toString()),
                 subtitle: const Text('Ditambahkan oleh saya'),
                 trailing: IconButton(
                   style: IconButton.styleFrom(backgroundColor: ungu),
@@ -713,7 +749,7 @@ class _LokasiState extends State<LokasiPage>
       );
 
   ImageProvider? get fotoku {
-    final f = (profil['a_foto'] ?? '') as String;
+    final f = (profil['a_foto'] ?? '').toString();
     return f.isNotEmpty && File(f).existsSync() ? FileImage(File(f)) : null;
   }
 
@@ -893,7 +929,9 @@ class _LokasiState extends State<LokasiPage>
 
   Widget kartuTempat(Map<String, dynamic> t, int i) => GestureDetector(
         onTap: () {
-          if (t['lat'] != null) bukaPeta(t['lat'], t['lng']);
+          final lat = t['lat'];
+          final lng = t['lng'];
+          if (lat is num && lng is num) bukaPeta(lat, lng);
         },
         child: Container(
           margin: const EdgeInsets.only(bottom: 10),
@@ -907,10 +945,10 @@ class _LokasiState extends State<LokasiPage>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(t['n'],
+                  Text((t['n'] ?? '').toString(),
                       style: const TextStyle(
                           fontSize: 14, fontWeight: FontWeight.w800)),
-                  Text(t['a'] ?? 'Alamat belum disimpan',
+                  Text((t['a'] ?? 'Alamat belum disimpan').toString(),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 11)),
@@ -927,8 +965,11 @@ class _LokasiState extends State<LokasiPage>
     String pukul(DateTime d) => '${dua(d.hour)}:${dua(d.minute)}';
     final isi = <Widget>[];
     for (final r in riwayat.reversed) {
-      final a = DateTime.fromMillisecondsSinceEpoch(r['m']);
-      final b = DateTime.fromMillisecondsSinceEpoch(r['s']);
+      final mm = r['m'];
+      final ss = r['s'];
+      if (mm is! num || ss is! num) continue;
+      final a = DateTime.fromMillisecondsSinceEpoch(mm.toInt());
+      final b = DateTime.fromMillisecondsSinceEpoch(ss.toInt());
       if (!DateUtils.isSameDay(a, hari)) continue;
       isi.add(Padding(
         padding: const EdgeInsets.only(bottom: 10),
@@ -944,7 +985,11 @@ class _LokasiState extends State<LokasiPage>
           ),
           Expanded(
             child: GestureDetector(
-              onTap: () => bukaPeta(r['lat'], r['lng']),
+              onTap: () {
+                final lat = r['lat'];
+                final lng = r['lng'];
+                if (lat is num && lng is num) bukaPeta(lat, lng);
+              },
               child: Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
@@ -952,7 +997,8 @@ class _LokasiState extends State<LokasiPage>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(r['a'] ?? '', style: const TextStyle(fontSize: 12)),
+                    Text((r['a'] ?? '').toString(),
+                        style: const TextStyle(fontSize: 12)),
                     const SizedBox(height: 6),
                     Text(
                       '${pukul(a)}-${pukul(b)} | ${lama(b.difference(a).inMinutes)}',
@@ -1114,7 +1160,7 @@ class _LokasiState extends State<LokasiPage>
                 ]),
                 if (sini != null)
                   Text(
-                      'Di ${sini['n']}, ${tinggal.toLowerCase()} | ${TimeOfDay.now().format(context)}',
+                      'Di ${(sini['n'] ?? '').toString()}, ${tinggal.toLowerCase()} | ${TimeOfDay.now().format(context)}',
                       style: const TextStyle(fontSize: 12)),
                 const SizedBox(height: 12),
                 Row(children: [
@@ -1236,12 +1282,14 @@ class _LokasiState extends State<LokasiPage>
               onCameraMove: (k) => kamera.value = k,
               circles: {
                 for (var i = 0; i < daftar.length; i++)
-                  if (daftar[i]['lat'] != null)
+                  if (daftar[i]['lat'] is num && daftar[i]['lng'] is num)
                     Circle(
                       circleId: CircleId('t$i'),
                       center: LatLng((daftar[i]['lat'] as num).toDouble(),
                           (daftar[i]['lng'] as num).toDouble()),
-                      radius: ((daftar[i]['r'] ?? 100) as num).toDouble(),
+                      radius: daftar[i]['r'] is num
+                          ? (daftar[i]['r'] as num).toDouble()
+                          : 100,
                       fillColor: const Color(0x1A8B6CF6),
                       strokeColor: ungu,
                       strokeWidth: 1,
