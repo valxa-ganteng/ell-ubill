@@ -2641,11 +2641,6 @@ class _RuangNontonState extends State<RuangNontonPage> {
                     min: 0,
                     max: (d > 0 ? d : 1).toDouble(),
                     activeColor: Colors.white,
-                    trackColor: WidgetStateProperty.resolveWith(
-                        (states) => states.contains(WidgetState.selected)
-                            ? Colors.white
-                            : Colors.white.withValues(alpha: 0.3),
-                    ),
                     thumbColor: Colors.white,
                     onChanged: d > 0
                         ? (v) => setState(() => posisi = v.round())
@@ -3145,11 +3140,6 @@ class _RuangNontonState extends State<RuangNontonPage> {
                   min: 0,
                   max: 100,
                   activeColor: Colors.white,
-                  trackColor: WidgetStateProperty.resolveWith(
-                      (states) => states.contains(WidgetState.selected)
-                          ? Colors.white
-                          : _surfaceBright,
-                  ),
                   thumbColor: Colors.white,
                   onChanged: (v) => ubah(() => volume = v),
                 ),
