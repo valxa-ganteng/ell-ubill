@@ -1,441 +1,456 @@
-import 'dart:async';
-import 'dart:convert';
-import 'dart:math' as math;
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
-const _abu = Color(0xFFF6F6F6);
-const _garis = Color(0xFF4A3B32);
+import 'ikon.dart';
 
 class PetPage extends StatefulWidget {
   const PetPage({super.key});
+
   @override
-  State<PetPage> createState() => _PetState();
+  State<PetPage> createState() => _PetPageState();
 }
 
-class _PetState extends State<PetPage> with SingleTickerProviderStateMixin {
-  late final AnimationController gerak =
-      AnimationController(vsync: this, duration: const Duration(seconds: 3))..repeat();
-  Map<String, dynamic> data = {};
+class _PetPageState extends State<PetPage> with TickerProviderStateMixin {
   SharedPreferences? prefs;
-  Timer? detak;
-  Timer? selesai;
-  String? aksi;
+  int kenyang = 80;
+  int senang = 85;
+  int energi = 75;
+  int xp = 0;
+
+  late final AnimationController _napasCtrl;
+  late final AnimationController _loncatCtrl;
+  String _pesan = 'Mochi senang lihat kalian berdua!';
+  int _indexTopik = 0;
+
+  final List<String> _topikHarian = const [
+    'Siapa yang lebih mungkin ketiduran duluan saat video call?',
+    'Siapa yang lebih sering bilang "terserah" pas milih makan?',
+    'Siapa yang lebih cepat kangen kalau seharian nggak chat?',
+    'Siapa yang lebih jago bikin suasana jadi cair lagi?',
+    'Siapa yang lebih sering ngajak jalan mendadak?',
+  ];
+
+  final List<String> _deepTalk = const [
+    'Hal kecil apa dariku yang paling bikin kamu merasa dihargai?',
+    'Kenangan mana dari kita yang paling sering tiba-tiba kamu ingat?',
+    'Apa satu hal yang ingin kita lakukan bareng dalam 3 bulan ke depan?',
+    'Kalau lagi capek banget, kamu lebih suka didengerin atau ditemenin diam?',
+  ];
 
   @override
   void initState() {
     super.initState();
-    muat();
-    detak = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (prefs != null) setState(hitung);
-    });
+    _napasCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1800),
+    )..repeat(reverse: true);
+
+    _loncatCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 350),
+    );
+
+    _muat();
   }
 
   @override
   void dispose() {
-    gerak.dispose();
-    detak?.cancel();
-    selesai?.cancel();
+    _napasCtrl.dispose();
+    _loncatCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> muat() async {
+  Future<void> _muat() async {
     final p = await SharedPreferences.getInstance();
     if (!mounted) return;
     setState(() {
       prefs = p;
-      data = Map<String, dynamic>.from(jsonDecode(p.getString('pet') ?? '{}'));
-      hitung();
+      kenyang = p.getInt('pet_kenyang') ?? 80;
+      senang = p.getInt('pet_senang') ?? 85;
+      energi = p.getInt('pet_energi') ?? 75;
+      xp = p.getInt('pet_xp') ?? 0;
     });
   }
 
-  double nilai(String k) => (data[k] as num? ?? 80).toDouble();
-  void atur(String k, double v) => data[k] = v.clamp(0, 100).toDouble();
-  bool get tidur => data['tidur'] == true;
-  int get xp => (data['xp'] as num? ?? 0).toInt();
-  int get level => 1 + xp ~/ 100;
-  String get nama => (data['nama'] ?? 'Mochi') as String;
-
-  void hitung() {
-    final kini = DateTime.now();
-    final lalu = DateTime.tryParse((data['w'] ?? '') as String) ?? kini;
-    final jam = kini.difference(lalu).inSeconds / 3600;
-    atur('kenyang', nilai('kenyang') - jam * (tidur ? 2 : 5));
-    atur('bersih', nilai('bersih') - jam * 3);
-    atur('senang', nilai('senang') - jam * (tidur ? 1 : 4));
-    atur('energi', nilai('energi') + jam * (tidur ? 15 : -4));
-    data['w'] = kini.toIso8601String();
-    simpan();
+  Future<void> _simpan() async {
+    await prefs?.setInt('pet_kenyang', kenyang);
+    await prefs?.setInt('pet_senang', senang);
+    await prefs?.setInt('pet_energi', energi);
+    await prefs?.setInt('pet_xp', xp);
   }
 
-  void simpan() {
-    prefs?.setString('pet', jsonEncode(data));
-  }
-
-  void pesan(String t) => ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(t)));
-
-  void reaksi(String a) {
-    selesai?.cancel();
-    setState(() => aksi = a);
-    selesai = Timer(const Duration(seconds: 2), () {
-      if (mounted) setState(() => aksi = null);
-    });
-  }
-
-  void rawat(String kunci, double tambah, String a, String penuh) {
-    if (tidur) return pesan('Ssst, $nama lagi tidur');
-    hitung();
-    if (nilai(kunci) >= 95) return pesan(penuh);
-    atur(kunci, nilai(kunci) + tambah);
-    data['xp'] = xp + 10;
-    simpan();
-    reaksi(a);
-  }
-
-  Future<void> main_() async {
-    if (tidur) return pesan('Ssst, $nama lagi tidur');
-    hitung();
-    if (nilai('energi') < 15) return pesan('$nama kecapekan, tidurin dulu');
-    final skor = await Navigator.push<int>(
-        context, MaterialPageRoute(builder: (_) => const TangkapHati()));
-    if (skor == null || !mounted) return;
+  void _aksi(String jenis) {
+    _loncatCtrl.forward(from: 0);
     setState(() {
-      atur('senang', nilai('senang') + skor * 3);
-      atur('energi', nilai('energi') - 12);
-      data['xp'] = xp + skor * 2;
+      if (jenis == 'makan') {
+        kenyang = min(100, kenyang + 18);
+        energi = min(100, energi + 5);
+        xp += 10;
+        _pesan = 'Nyam! Mochi kenyang dan makin aktif.';
+      } else if (jenis == 'elus') {
+        senang = min(100, senang + 16);
+        xp += 8;
+        _pesan = 'Mochi suka banget dielus! (+8 XP)';
+      } else if (jenis == 'main') {
+        if (energi < 10) {
+          _pesan = 'Mochi agak lelah, kasih makan atau istirahat dulu ya.';
+          return;
+        }
+        energi = max(0, energi - 12);
+        senang = min(100, senang + 20);
+        kenyang = max(0, kenyang - 8);
+        xp += 15;
+        _pesan = 'Seru banget main bareng! (+15 XP)';
+      }
     });
-    simpan();
-    pesan('$nama senang! Kamu dapat $skor hati');
+    _simpan();
   }
 
-  void gantiTidur() {
-    setState(() {
-      hitung();
-      data['tidur'] = !tidur;
-      aksi = null;
-    });
-    simpan();
-  }
-
-  Future<void> gantiNama() async {
-    var baru = nama;
-    final ok = await showDialog<bool>(
+  void _bukaKartuTeks(String judul, List<String> daftar, Color warna) {
+    int idx = Random().nextInt(daftar.length);
+    showModalBottomSheet(
       context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Nama pet'),
-        content: TextFormField(initialValue: nama, autofocus: true, onChanged: (v) => baru = v),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Batal')),
-          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Simpan')),
-        ],
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-    );
-    if (ok != true || baru.trim().isEmpty || !mounted) return;
-    setState(() => data['nama'] = baru.trim());
-    simpan();
-  }
-
-  String get rasa {
-    if (tidur) return 'tidur';
-    if (aksi != null) return aksi!;
-    if (nilai('kenyang') < 30) return 'lapar';
-    if (nilai('bersih') < 30) return 'kotor';
-    if (nilai('energi') < 30) return 'ngantuk';
-    if (nilai('senang') < 30) return 'sedih';
-    return 'senang';
-  }
-
-  String get kata => switch (rasa) {
-        'tidur' => 'Zzz… mimpi indah',
-        'makan' => 'Nyam nyam, enak!',
-        'mandi' => 'Segeeer!',
-        'elus' => 'Hehe, sayang kamu',
-        'lapar' => 'Perutku bunyi nih…',
-        'kotor' => 'Aku bau, mandiin dong',
-        'ngantuk' => 'Hoaam, ngantuk…',
-        'sedih' => 'Main sama aku yuk',
-        _ => 'Aku happy!',
-      };
-
-  Widget batang(IconData ikon, String teks, String kunci) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(children: [
-          Icon(ikon, size: 20),
-          const SizedBox(width: 8),
-          SizedBox(width: 70, child: Text(teks)),
-          Expanded(
-            child: LinearProgressIndicator(
-              value: nilai(kunci) / 100,
-              minHeight: 10,
-              borderRadius: BorderRadius.circular(10),
-              backgroundColor: _abu,
-              color: nilai(kunci) < 30 ? const Color(0xFFF28B82) : const Color(0xFF8FD3A8),
-            ),
-          ),
-        ]),
-      );
-
-  Widget tombol(IconData ikon, String teks, VoidCallback f) => Expanded(
-        child: Card(
-          elevation: 0,
-          color: _abu,
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: f,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              child: Column(children: [Icon(ikon, size: 28), const SizedBox(height: 6), Text(teks)]),
-            ),
+      builder: (c) => StatefulBuilder(
+        builder: (c, setModal) => Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(judul, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: warna)),
+              const SizedBox(height: 16),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: warna.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Text(
+                  daftar[idx],
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: hitam, height: 1.4),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: warna,
+                        side: BorderSide(color: warna),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                      onPressed: () => setModal(() => idx = (idx + 1) % daftar.length),
+                      child: const Text('Acak lagi', style: TextStyle(fontWeight: FontWeight.w700)),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: warna,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                      onPressed: () => Navigator.pop(c),
+                      child: const Text('Tutup', style: TextStyle(fontWeight: FontWeight.w700)),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
-      );
+      ),
+    );
+  }
+
+  Widget _barStatus(String label, int nilai, Color warna, IconData ikon) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.9),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Column(
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(ikon, size: 14, color: warna),
+                const SizedBox(width: 4),
+                Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: hitam)),
+              ],
+            ),
+            const SizedBox(height: 6),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: LinearProgressIndicator(
+                value: nilai / 100,
+                minHeight: 7,
+                backgroundColor: warna.withValues(alpha: 0.18),
+                color: warna,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text('$nilai%', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.black54)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _tombolAksi(String label, IconData ikon, Color warna, VoidCallback onTap) {
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          decoration: BoxDecoration(
+            color: warna.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: warna.withValues(alpha: 0.3)),
+          ),
+          child: Column(
+            children: [
+              Icon(ikon, color: warna, size: 24),
+              const SizedBox(height: 4),
+              Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: warna)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final tahap = level >= 7 ? 'Dewasa' : (level >= 3 ? 'Anak' : 'Bayi');
-    final besar = level >= 7 ? 1.0 : (level >= 3 ? 0.88 : 0.76);
+    final level = (xp ~/ 100) + 1;
+    final xpDalamLevel = xp % 100;
+
     return Scaffold(
-      appBar: AppBar(title: Text(prefs == null ? 'Pet' : nama), centerTitle: true, actions: [
-        IconButton(onPressed: gantiNama, icon: const Icon(Icons.edit_outlined)),
-      ]),
-      body: prefs == null
-          ? const Center(child: CircularProgressIndicator())
-          : SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(children: [
-                  Text('$tahap · Level $level · ${xp % 100}/100 XP'),
-                  const SizedBox(height: 8),
-                  batang(Icons.restaurant_rounded, 'Kenyang', 'kenyang'),
-                  batang(Icons.water_drop_outlined, 'Bersih', 'bersih'),
-                  batang(Icons.favorite_outline_rounded, 'Senang', 'senang'),
-                  batang(Icons.bolt_rounded, 'Energi', 'energi'),
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    decoration: BoxDecoration(color: _abu, borderRadius: BorderRadius.circular(20)),
-                    child: Text(kata),
-                  ),
-                  Expanded(
-                    child: Center(
-                      child: FittedBox(
-                        child: GestureDetector(
-                          onTap: () {
-                            if (tidur) return;
-                            atur('senang', nilai('senang') + 2);
-                            simpan();
-                            reaksi('elus');
-                          },
-                          child: Transform.scale(
-                            scale: besar,
-                            alignment: Alignment.bottomCenter,
-                            child: AnimatedBuilder(
-                              animation: gerak,
-                              builder: (_, __) => CustomPaint(
-                                  size: const Size(260, 260), painter: _Mochi(rasa, gerak.value)),
-                            ),
-                          ),
+      appBar: AppBar(title: const Text('Main & Pet')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+        children: [
+          // Area Peliharaan Mochi
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [Color(0xFFEEF6FF), Color(0xFFF6EEFF)],
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+              ),
+              borderRadius: BorderRadius.circular(24),
+            ),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        'MOCHI • Lv.$level',
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: ungu),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: LinearProgressIndicator(
+                          value: xpDalamLevel / 100,
+                          minHeight: 8,
+                          backgroundColor: Colors.white,
+                          color: ungu,
                         ),
                       ),
                     ),
+                    const SizedBox(width: 8),
+                    Text('$xpDalamLevel/100', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                  ],
+                ),
+                const SizedBox(height: 22),
+                GestureDetector(
+                  onTap: () => _aksi('elus'),
+                  child: AnimatedBuilder(
+                    animation: Listenable.merge([_napasCtrl, _loncatCtrl]),
+                    builder: (_, child) {
+                      final napas = sin(_napasCtrl.value * pi) * 0.04;
+                      final loncat = -sin(_loncatCtrl.value * pi) * 22;
+                      return Transform.translate(
+                        offset: Offset(0, loncat),
+                        child: Transform.scale(
+                          scale: 1.0 + napas,
+                          child: child,
+                        ),
+                      );
+                    },
+                    child: Container(
+                      width: 128,
+                      height: 128,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFD98A),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 4),
+                        boxShadow: const [
+                          BoxShadow(color: Colors.black12, blurRadius: 16, offset: Offset(0, 8)),
+                        ],
+                      ),
+                      alignment: Alignment.center,
+                      child: const Text('🐱', style: TextStyle(fontSize: 64)),
+                    ),
                   ),
-                  Row(children: [
-                    tombol(Icons.restaurant_rounded, 'Makan',
-                        () => rawat('kenyang', 25, 'makan', '$nama masih kenyang')),
-                    tombol(Icons.bathtub_outlined, 'Mandi',
-                        () => rawat('bersih', 40, 'mandi', '$nama masih wangi')),
-                    tombol(Icons.sports_esports_outlined, 'Main', main_),
-                    tombol(tidur ? Icons.wb_sunny_outlined : Icons.bedtime_outlined,
-                        tidur ? 'Bangun' : 'Tidur', gantiTidur),
-                  ]),
-                ]),
-              ),
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.9),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Text(
+                    _pesan,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: hitam),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    _barStatus('Kenyang', kenyang, const Color(0xFFFF9800), Icons.restaurant_rounded),
+                    const SizedBox(width: 8),
+                    _barStatus('Senang', senang, const Color(0xFFFF6FB0), Icons.favorite_rounded),
+                    const SizedBox(width: 8),
+                    _barStatus('Energi', energi, const Color(0xFF56C596), Icons.bolt_rounded),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    _tombolAksi('Makan', Icons.lunch_dining_rounded, const Color(0xFFFF9800), () => _aksi('makan')),
+                    const SizedBox(width: 10),
+                    _tombolAksi('Elus', Icons.pets_rounded, const Color(0xFFFF6FB0), () => _aksi('elus')),
+                    const SizedBox(width: 10),
+                    _tombolAksi('Main', Icons.sports_esports_rounded, ungu, () => _aksi('main')),
+                  ],
+                ),
+              ],
             ),
+          ),
+
+          const SizedBox(height: 20),
+
+          // Topik Harian ala Love8
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF7F7FA),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: const Color(0xFFECECF2)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.forum_rounded, color: ungu, size: 20),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        'Topik Harian',
+                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: hitam),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => setState(() => _indexTopik = (_indexTopik + 1) % _topikHarian.length),
+                      child: const Text('Ganti'),
+                    ),
+                  ],
+                ),
+                Text(
+                  _topikHarian[_indexTopik],
+                  style: const TextStyle(fontSize: 14, color: Colors.black87, height: 1.4),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 14),
+
+          // Kartu Game & Aktivitas
+          Row(
+            children: [
+              Expanded(
+                child: InkWell(
+                  onTap: () => _bukaKartuTeks('Deep Talk', _deepTalk, ungu),
+                  borderRadius: BorderRadius.circular(20),
+                  child: Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF3EEFF),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: const Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(Icons.auto_awesome_rounded, color: ungu, size: 28),
+                        SizedBox(height: 10),
+                        Text('Deep Talk', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: hitam)),
+                        SizedBox(height: 2),
+                        Text('Kartu obrolan berdua', style: TextStyle(fontSize: 12, color: Colors.black54)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: InkWell(
+                  onTap: () {
+                    ScaffoldMessenger.of(context)
+                      ..hideCurrentSnackBar()
+                      ..showSnackBar(const SnackBar(content: Text('Sentuhan cinta terkirim!')));
+                    _aksi('elus');
+                  },
+                  borderRadius: BorderRadius.circular(20),
+                  child: Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF0F6),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: const Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(Icons.touch_app_rounded, color: Color(0xFFFF6FB0), size: 28),
+                        SizedBox(height: 10),
+                        Text('Love Touch', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: hitam)),
+                        SizedBox(height: 2),
+                        Text('Kirim peluk virtual', style: TextStyle(fontSize: 12, color: Colors.black54)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
-}
-
-class _Mochi extends CustomPainter {
-  final String rasa;
-  final double t;
-  _Mochi(this.rasa, this.t);
-
-  void tulis(Canvas c, String s, double x, double y, double besar) {
-    final p = TextPainter(
-        text: TextSpan(text: s, style: TextStyle(fontSize: besar, color: _garis)),
-        textDirection: TextDirection.ltr)
-      ..layout();
-    p.paint(c, Offset(x - p.width / 2, y - p.height / 2));
-  }
-
-  @override
-  void paint(Canvas c, Size size) {
-    c.scale(size.width / 260);
-    final naik = math.sin(t * math.pi * 4) * (rasa == 'tidur' ? 2 : 5);
-    final garis = Paint()
-      ..color = _garis
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.5
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    Paint isi(int w) => Paint()..color = Color(w);
-
-    c.drawOval(Rect.fromCenter(center: const Offset(130, 238), width: 150 - naik * 3, height: 16),
-        isi(0x18000000));
-    c.save();
-    c.translate(0, naik);
-
-    for (final s in [-1.0, 1.0]) {
-      final kuping = Path()
-        ..moveTo(130 + s * 80, 110)
-        ..quadraticBezierTo(130 + s * 92, 30, 130 + s * 66, 45)
-        ..quadraticBezierTo(130 + s * 40, 60, 130 + s * 28, 78);
-      c.drawPath(kuping, isi(0xFFFFF4E3));
-      c.drawPath(kuping, garis);
-      c.drawOval(Rect.fromCenter(center: Offset(130 + s * 65, 70), width: 18, height: 26), isi(0xFFFFCBB8));
-    }
-
-    final badan = Path()
-      ..moveTo(130, 65)
-      ..cubicTo(205, 65, 228, 125, 226, 170)
-      ..cubicTo(224, 215, 190, 232, 130, 232)
-      ..cubicTo(70, 232, 36, 215, 34, 170)
-      ..cubicTo(32, 125, 55, 65, 130, 65)
-      ..close();
-    c.drawPath(badan, isi(0xFFFFF4E3));
-    c.drawPath(badan, garis);
-
-    for (final s in [-1.0, 1.0]) {
-      final kaki = Rect.fromCenter(center: Offset(130 + s * 38, 226), width: 40, height: 22);
-      c.drawOval(kaki, isi(0xFFFFF4E3));
-      c.drawOval(kaki, garis);
-      c.drawOval(Rect.fromCenter(center: Offset(130 + s * 66, 165), width: 30, height: 18), isi(0x99FFAE9A));
-    }
-
-    final kedip = t > 0.94;
-    for (final s in [-1.0, 1.0]) {
-      final m = Offset(130 + s * 38, 142);
-      if (rasa == 'tidur' || kedip) {
-        c.drawArc(Rect.fromCircle(center: m, radius: 11), 0.3, 2.5, false, garis);
-      } else if (rasa == 'elus' || rasa == 'makan' || rasa == 'mandi') {
-        c.drawArc(Rect.fromCircle(center: m, radius: 11), 3.4, 2.6, false, garis);
-      } else if (rasa == 'ngantuk') {
-        c.drawLine(m - const Offset(10, 0), m + const Offset(10, 0), garis);
-      } else {
-        c.drawOval(Rect.fromCenter(center: m, width: 22, height: 28), isi(0xFF3A2D26));
-        c.drawCircle(m + const Offset(4, -6), 5, isi(0xFFFFFFFF));
-        c.drawCircle(m + const Offset(-4, 6), 2.5, isi(0xFFFFFFFF));
-      }
-    }
-
-    if (rasa == 'makan') {
-      final buka = 8 + math.sin(t * math.pi * 30).abs() * 10;
-      c.drawOval(Rect.fromCenter(center: const Offset(130, 172), width: 22, height: buka), isi(0xFFB5524A));
-    } else if (rasa == 'sedih' || rasa == 'lapar' || rasa == 'kotor') {
-      c.drawArc(Rect.fromCenter(center: const Offset(130, 178), width: 26, height: 18), 3.5, 2.4, false, garis);
-    } else {
-      for (final x in [122.0, 138.0]) {
-        c.drawArc(Rect.fromCircle(center: Offset(x, 165), radius: 8), 0.2, 2.75, false, garis);
-      }
-    }
-
-    if (rasa == 'sedih') c.drawCircle(Offset(80, 165 + (t * 90) % 20), 5, isi(0xFF9AD0F5));
-    if (rasa == 'kotor') {
-      for (final o in const [Offset(70, 195), Offset(185, 120), Offset(175, 200), Offset(95, 95)]) {
-        c.drawOval(Rect.fromCenter(center: o, width: 22, height: 14), isi(0x808D6E52));
-      }
-    }
-    if (rasa == 'mandi') {
-      for (var i = 0; i < 12; i++) {
-        final o = Offset(45.0 + (i * 47) % 175, 210 - ((t * 400 + i * 31) % 160));
-        c.drawCircle(o, 7.0 + i % 3 * 4, isi(0x99CDEBFF));
-        c.drawCircle(o + const Offset(-3, -3), 2, isi(0xFFFFFFFF));
-      }
-    }
-    c.restore();
-
-    final apung = math.sin(t * math.pi * 6) * 6;
-    if (rasa == 'tidur') tulis(c, '💤', 215, 60 + apung, 34);
-    if (rasa == 'makan') tulis(c, '🍙', 215, 180 + apung, 40);
-    if (rasa == 'lapar') tulis(c, '🍙', 220, 60 + apung, 30);
-    if (rasa == 'elus') {
-      tulis(c, '💗', 45, 60 + apung, 30);
-      tulis(c, '💗', 215, 80 - apung, 24);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_Mochi lama) => true;
-}
-
-class TangkapHati extends StatefulWidget {
-  const TangkapHati({super.key});
-  @override
-  State<TangkapHati> createState() => _TangkapState();
-}
-
-class _TangkapState extends State<TangkapHati> {
-  final acak = math.Random();
-  Timer? jam;
-  int sisa = 20;
-  int skor = 0;
-  Alignment posisi = Alignment.center;
-  bool ada = true;
-
-  @override
-  void initState() {
-    super.initState();
-    jam = Timer.periodic(const Duration(milliseconds: 850), (t) {
-      setState(() {
-        sisa--;
-        ada = true;
-        posisi = Alignment(acak.nextDouble() * 2 - 1, acak.nextDouble() * 2 - 1);
-      });
-      if (sisa <= 0) {
-        t.cancel();
-        ada = false;
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    jam?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Tangkap hati'), centerTitle: true),
-        body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(children: [
-              Text('Hati: $skor   Sisa: $sisa', style: const TextStyle(fontSize: 20)),
-              Expanded(
-                child: sisa <= 0
-                    ? Center(
-                        child: FilledButton(
-                            onPressed: () => Navigator.pop(context, skor),
-                            child: Text('Selesai, dapat $skor hati')))
-                    : Align(
-                        alignment: posisi,
-                        child: GestureDetector(
-                          onTap: () {
-                            if (!ada) return;
-                            setState(() {
-                              skor++;
-                              ada = false;
-                            });
-                          },
-                          child: Text(ada ? '💗' : '✨', style: const TextStyle(fontSize: 56)),
-                        ),
-                      ),
-              ),
-            ]),
-          ),
-        ),
-      );
 }
