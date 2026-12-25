@@ -11,8 +11,6 @@ import 'ikon.dart';
 import 'lapisan.dart';
 import 'setelan.dart';
 
-const _esri = 'https://server.arcgisonline.com/ArcGIS/rest/services';
-
 class BerandaPage extends StatefulWidget {
   final DateTime jadian;
   final int missu;
@@ -113,7 +111,7 @@ class _BerandaState extends State<BerandaPage>
     }
     if (izin == LocationPermission.denied || !mounted) return;
     setState(() => aktif = true);
-    prefs?.setBool('bagiLokasi', true);
+    await prefs?.setBool('bagiLokasi', true);
     await aliran?.cancel();
     if (!mounted) return;
     aliran = Geolocator.getPositionStream(
@@ -124,6 +122,10 @@ class _BerandaState extends State<BerandaPage>
       ),
     ).listen((p) {
       if (!mounted) return;
+      if (prefs?.getBool('bagiLokasi') == false) {
+        matikan();
+        return;
+      }
       final titik = LatLng(p.latitude, p.longitude);
       final pertama = posisi == null;
       setState(() {
@@ -227,7 +229,7 @@ class _BerandaState extends State<BerandaPage>
         ),
       );
 
-  Widget label(String t, [IconData? ikon]) => Container(
+  Widget label(String t, [Widget? ikon]) => Container(
         margin: const EdgeInsets.only(bottom: 3),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
@@ -237,7 +239,7 @@ class _BerandaState extends State<BerandaPage>
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           if (ikon != null) ...[
-            Icon(ikon, size: 16, color: const Color(0xFF22B573)),
+            ikon,
             const SizedBox(width: 6),
           ],
           Flexible(
@@ -278,7 +280,7 @@ class _BerandaState extends State<BerandaPage>
         if (tampilStatus && widget.mood != 'Mood kamu?') label(widget.mood),
         if (tampilKecepatan && aktif)
           label(kmj.round() == 0 ? 'tinggal' : '${kmj.round()} km/h',
-              Icons.speed_rounded),
+              ikonKecepatan(18)),
         const SizedBox(height: 2),
         Container(
           width: 56,
@@ -385,18 +387,10 @@ class _BerandaState extends State<BerandaPage>
             TileLayer(
               key: ValueKey(satelit),
               urlTemplate: satelit ? petaSatelit : petaBiasa,
-              retinaMode:
-                  satelit ? false : RetinaMode.isHighDensity(context),
+              retinaMode: RetinaMode.isHighDensity(context),
               userAgentPackageName: 'com.valxa.ellubill',
-              maxNativeZoom: 18,
+              maxNativeZoom: 19,
             ),
-            if (satelit)
-              TileLayer(
-                urlTemplate:
-                    '$_esri/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
-                userAgentPackageName: 'com.valxa.ellubill',
-                maxNativeZoom: 18,
-              ),
             if (posisi != null)
               MarkerLayer(markers: [
                 Marker(
@@ -463,8 +457,7 @@ class _BerandaState extends State<BerandaPage>
                     right: 0,
                     bottom: bawah + 2,
                     child: Center(
-                      child: Text(
-                          satelit ? '© Esri' : '© OpenStreetMap © CARTO',
+                      child: Text(kreditPeta,
                           style: TextStyle(
                               fontSize: 10,
                               color:
