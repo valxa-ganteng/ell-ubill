@@ -80,18 +80,6 @@ jobs:
       - name: LIHAT ERROR
         if: failure()
         run: grep -E -A20 "What went wrong|^lib/.*Error" log.txt || tail -n 60 log.txt
-      - name: Tandai error sebagai anotasi (sementara, dihapus setelah hijau)
-        if: failure()
-        run: |
-          grep -E "^lib/.*Error" log.txt | head -n 25 | while IFS= read -r baris; do
-            berkas=$(echo "$baris" | cut -d: -f1)
-            nomor=$(echo "$baris" | cut -d: -f2)
-            pesan=$(echo "$baris" | cut -d: -f4- | sed 's/^ *//; s/%/%25/g')
-            echo "::error file=$berkas,line=$nomor::$pesan"
-          done
-          grep -E "What went wrong" -A8 log.txt | head -n 30 | while IFS= read -r baris; do
-            echo "::error::$(echo "$baris" | sed 's/%/%25/g')"
-          done
       - name: Pasang cap tetap
         env:
           SANDI: ${{ secrets.KUNCI_SANDI }}
