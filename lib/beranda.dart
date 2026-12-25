@@ -8,11 +8,9 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart' hide Path;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'ikon.dart';
+import 'lapisan.dart';
 import 'setelan.dart';
 
-const _ungu = Color(0xFF8B6CF6);
-const _abuMuda = Color(0xFFF7F8FA);
-const _petaBiasa = 'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
 const _esri = 'https://server.arcgisonline.com/ArcGIS/rest/services';
 
 class BerandaPage extends StatefulWidget {
@@ -37,7 +35,8 @@ class BerandaPage extends StatefulWidget {
   State<BerandaPage> createState() => _BerandaState();
 }
 
-class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMixin {
+class _BerandaState extends State<BerandaPage>
+    with SingleTickerProviderStateMixin {
   final map = MapController();
   final panel = ValueNotifier<double>(0.3);
   late final AnimationController gerak =
@@ -51,7 +50,7 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
   String animasi = '';
   String foto = '';
 
-  static const daftarAnimasi = {'': 'Mati', '❄': 'Salju', '🫧': 'Gelembung', '🌸': 'Sakura', '🤍': 'Hati'};
+  static const kunci = ['', '❄', '🫧', '🌸', '🤍'];
   static const gaya = {
     '❄': (Icons.ac_unit_rounded, Color(0xFF4FC3F7)),
     '🫧': (Icons.bubble_chart_rounded, Color(0xFFA78BFA)),
@@ -76,7 +75,8 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
   Future<void> muat() async {
     final p = await SharedPreferences.getInstance();
     if (!mounted) return;
-    final profil = Map<String, dynamic>.from(jsonDecode(p.getString('profil') ?? '{}'));
+    final profil = Map<String, dynamic>.from(
+        jsonDecode(p.getString('profil') ?? '{}'));
     final lat = p.getDouble('lat'), lng = p.getDouble('lng');
     setState(() {
       prefs = p;
@@ -104,7 +104,9 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
       return;
     }
     var izin = await Geolocator.checkPermission();
-    if (izin == LocationPermission.denied) izin = await Geolocator.requestPermission();
+    if (izin == LocationPermission.denied) {
+      izin = await Geolocator.requestPermission();
+    }
     if (izin == LocationPermission.deniedForever) {
       await Geolocator.openAppSettings();
       return;
@@ -162,159 +164,30 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
 
   // ---------- PANEL LAPISAN ----------
 
-  Widget judul(String t) => Padding(
-        padding: const EdgeInsets.fromLTRB(0, 20, 0, 12),
-        child: Text(t, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-      );
-
-  Widget wadah(Widget isi) => Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(color: _abuMuda, borderRadius: BorderRadius.circular(18)),
-        child: isi,
-      );
-
-  Widget jenis(String nama, String url, bool dipilih, VoidCallback aksi) => Expanded(
-        child: GestureDetector(
-          onTap: aksi,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 5),
-            child: Column(children: [
-              Container(
-                height: 64,
-                width: double.infinity,
-                padding: const EdgeInsets.all(2),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: dipilih ? _ungu : Colors.transparent, width: 2),
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Image.network(url,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Container(color: Colors.black12)),
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(nama, style: TextStyle(color: dipilih ? _ungu : Colors.black87)),
-            ]),
-          ),
-        ),
-      );
-
-  Widget pilihan(String nama, Widget isi, bool dipilih, VoidCallback aksi) => GestureDetector(
-        onTap: aksi,
-        child: Padding(
-          padding: const EdgeInsets.only(right: 12),
-          child: Column(children: [
-            Container(
-              width: 66,
-              height: 66,
-              decoration: BoxDecoration(
-                color: const Color(0xFFEAF0FA),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: dipilih ? _ungu : Colors.transparent, width: 2),
-              ),
-              child: Center(child: isi),
-            ),
-            const SizedBox(height: 6),
-            Text(nama,
-                style: TextStyle(fontSize: 13, color: dipilih ? _ungu : Colors.black87)),
-          ]),
-        ),
-      );
-
-  Widget contoh(IconData ikon, Color warna) =>
-      Stack(alignment: Alignment.center, children: [
-        const SizedBox(width: 62, height: 62),
-        const Positioned(
-          left: 8,
-          child: CircleAvatar(
-              radius: 15,
-              backgroundColor: Colors.white,
-              child: Icon(Icons.face_rounded, size: 22, color: Color(0xFFB08968))),
-        ),
-        Positioned(right: 16, top: 20, child: Icon(ikon, size: 15, color: warna)),
-        Positioned(right: 4, top: 12, child: Icon(ikon, size: 11, color: warna.withOpacity(0.7))),
-        Positioned(right: 6, bottom: 16, child: Icon(ikon, size: 9, color: warna.withOpacity(0.5))),
-      ]);
-
   void lapisan() {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.white,
-      isScrollControlled: true,
-      builder: (c) => StatefulBuilder(builder: (_, segar) {
-        void ubah(VoidCallback f) {
-          setState(f);
-          segar(() {});
-        }
-
-        void pilihPeta(bool v) {
-          ubah(() => satelit = v);
-          prefs?.setBool('satelit', v);
-        }
-
-        return SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(18, 10, 18, 20),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Align(
-                alignment: Alignment.centerRight,
-                child: IconButton(
-                  style: IconButton.styleFrom(backgroundColor: _abuMuda),
-                  icon: const Icon(Icons.close_rounded),
-                  onPressed: () => Navigator.pop(c),
-                ),
-              ),
-              judul('Jenis peta'),
-              wadah(Row(children: [
-                jenis(
-                    'Default',
-                    'https://a.basemaps.cartocdn.com/rastertiles/voyager/12/3272/2126.png',
-                    !satelit,
-                    () => pilihPeta(false)),
-                jenis('Satelit', '$_esri/World_Imagery/MapServer/tile/12/2126/3272', satelit,
-                    () => pilihPeta(true)),
-              ])),
-              judul('Real-Time'),
-              wadah(Row(children: [
-                pilihan(
-                    'Kecepatan',
-                    const Icon(Icons.speed_rounded, color: Color(0xFF22B573), size: 30),
-                    tampilKecepatan, () {
-                  ubah(() => tampilKecepatan = !tampilKecepatan);
-                  prefs?.setBool('tampilKecepatan', tampilKecepatan);
-                }),
-                pilihan(
-                    'Status',
-                    const Icon(Icons.emoji_emotions_rounded, color: _ungu, size: 30),
-                    tampilStatus, () {
-                  ubah(() => tampilStatus = !tampilStatus);
-                  prefs?.setBool('tampilStatus', tampilStatus);
-                }),
-              ])),
-              judul('Animasi'),
-              wadah(SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(children: [
-                  for (final a in daftarAnimasi.entries)
-                    pilihan(
-                        a.value,
-                        a.key.isEmpty
-                            ? const Icon(Icons.block_rounded, color: Colors.black38)
-                            : contoh(gaya[a.key]!.$1, gaya[a.key]!.$2),
-                        animasi == a.key, () {
-                      ubah(() => animasi = a.key);
-                      prefs?.setString('animasi', a.key);
-                      a.key.isEmpty ? gerak.stop() : gerak.repeat();
-                    }),
-                ]),
-              )),
-            ]),
-          ),
-        );
-      }),
+    panelLapisan(
+      context,
+      satelit: satelit,
+      onSatelit: (v) {
+        setState(() => satelit = v);
+        prefs?.setBool('satelit', v);
+      },
+      kecepatan: tampilKecepatan,
+      onKecepatan: (v) {
+        setState(() => tampilKecepatan = v);
+        prefs?.setBool('tampilKecepatan', v);
+      },
+      status: tampilStatus,
+      onStatus: (v) {
+        setState(() => tampilStatus = v);
+        prefs?.setBool('tampilStatus', v);
+      },
+      animasi: math.max(0, kunci.indexOf(animasi)),
+      onAnimasi: (i) {
+        setState(() => animasi = kunci[i]);
+        prefs?.setString('animasi', kunci[i]);
+        i == 0 ? gerak.stop() : gerak.repeat();
+      },
     );
   }
 
@@ -347,7 +220,10 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
         child: InkWell(
           customBorder: const CircleBorder(),
           onTap: aksi,
-          child: SizedBox(width: 50, height: 50, child: Center(child: IkonPeta(bentuk))),
+          child: SizedBox(
+              width: 50,
+              height: 50,
+              child: Center(child: IkonPeta(bentuk))),
         ),
       );
 
@@ -368,7 +244,8 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
             child: Text(t,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                style: const TextStyle(
+                    fontSize: 12, fontWeight: FontWeight.w700)),
           ),
         ]),
       );
@@ -387,16 +264,21 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
                   child: Icon(gaya[animasi]!.$1,
                       size: 18 - t * 8,
                       color: gaya[animasi]!.$2,
-                      shadows: const [Shadow(color: Colors.white, blurRadius: 6)]),
+                      shadows: const [
+                        Shadow(color: Colors.white, blurRadius: 6)
+                      ]),
                 ),
               );
             }),
         ]),
       );
 
-  Widget penanda() => Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+  Widget penanda() =>
+      Column(mainAxisAlignment: MainAxisAlignment.end, children: [
         if (tampilStatus && widget.mood != 'Mood kamu?') label(widget.mood),
-        if (tampilKecepatan && aktif) label('${kmj.round()} km/h', Icons.speed_rounded),
+        if (tampilKecepatan && aktif)
+          label(kmj.round() == 0 ? 'tinggal' : '${kmj.round()} km/h',
+              Icons.speed_rounded),
         const SizedBox(height: 2),
         Container(
           width: 56,
@@ -405,7 +287,9 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
             shape: BoxShape.circle,
             color: const Color(0xFFF6F6F6),
             border: Border.all(color: Colors.white, width: 3),
-            boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 6)],
+            boxShadow: const [
+              BoxShadow(color: Colors.black38, blurRadius: 6)
+            ],
           ),
           child: ClipOval(
             child: foto.isNotEmpty && File(foto).existsSync()
@@ -426,14 +310,18 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
               color: Colors.white,
               borderRadius: BorderRadius.circular(18),
               border: Border.all(color: const Color(0xFF3FA95A), width: 4),
-              boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 8)],
+              boxShadow: const [
+                BoxShadow(color: Colors.black12, blurRadius: 8)
+              ],
             ),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const Text('Bersama selama', style: TextStyle(fontSize: 14, height: 1.2)),
+              const Text('Bersama selama',
+                  style: TextStyle(fontSize: 14, height: 1.2)),
               Text.rich(TextSpan(children: [
                 TextSpan(
                     text: '$hari',
-                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+                    style: const TextStyle(
+                        fontSize: 20, fontWeight: FontWeight.w900)),
                 const TextSpan(text: ' hari', style: TextStyle(fontSize: 14)),
               ])),
             ]),
@@ -441,7 +329,8 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
         ),
       );
 
-  Widget kotak(Widget ikon, String teks, Color warna, VoidCallback aksi) => Expanded(
+  Widget kotak(Widget ikon, String teks, Color warna, VoidCallback aksi) =>
+      Expanded(
         child: Padding(
           padding: const EdgeInsets.all(5),
           child: Material(
@@ -455,7 +344,9 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
                 child: Column(children: [
                   ikon,
                   const SizedBox(height: 10),
-                  Text(teks, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                  Text(teks,
+                      style: const TextStyle(
+                          fontSize: 16, fontWeight: FontWeight.w600)),
                 ]),
               ),
             ),
@@ -472,7 +363,9 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
-    if (prefs == null) return const Center(child: CircularProgressIndicator());
+    if (prefs == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
     return LayoutBuilder(builder: (_, ukuran) {
       final kecil = 28 / ukuran.maxHeight;
       return Stack(children: [
@@ -481,8 +374,8 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
           options: MapOptions(
             initialCenter: posisi ?? const LatLng(-2.5, 118),
             initialZoom: posisi == null ? 4 : 17,
-            interactionOptions:
-                const InteractionOptions(flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
+            interactionOptions: const InteractionOptions(
+                flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
             onMapReady: () => siap = true,
             onPositionChanged: (_, disentuh) {
               if (disentuh) ikut = false;
@@ -491,9 +384,9 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
           children: [
             TileLayer(
               key: ValueKey(satelit),
-              urlTemplate:
-                  satelit ? '$_esri/World_Imagery/MapServer/tile/{z}/{y}/{x}' : _petaBiasa,
-              retinaMode: satelit ? false : RetinaMode.isHighDensity(context),
+              urlTemplate: satelit ? petaSatelit : petaBiasa,
+              retinaMode:
+                  satelit ? false : RetinaMode.isHighDensity(context),
               userAgentPackageName: 'com.valxa.ellubill',
               maxNativeZoom: 18,
             ),
@@ -511,8 +404,14 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
                   width: 200,
                   height: 220,
                   child: Stack(children: [
-                    if (gaya.containsKey(animasi)) Positioned.fill(child: jejak()),
-                    Positioned(left: 30, top: 0, width: 140, height: 138, child: penanda()),
+                    if (gaya.containsKey(animasi))
+                      Positioned.fill(child: jejak()),
+                    Positioned(
+                        left: 30,
+                        top: 0,
+                        width: 140,
+                        height: 138,
+                        child: penanda()),
                   ]),
                 ),
               ]),
@@ -526,11 +425,14 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
             bottom: false,
             child: Padding(
               padding: const EdgeInsets.all(12),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                bulat(Bentuk.setelan, setelan),
-                Expanded(child: Align(heightFactor: 1, child: kartuHari())),
-                const SizedBox(width: 50),
-              ]),
+              child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    bulat(Bentuk.setelan, setelan),
+                    Expanded(
+                        child: Align(heightFactor: 1, child: kartuHari())),
+                    const SizedBox(width: 50),
+                  ]),
             ),
           ),
         ),
@@ -553,16 +455,20 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
                   Positioned(
                     left: 14,
                     bottom: bawah + 16,
-                    child: GestureDetector(onTap: widget.onMain, child: const IkonPet()),
+                    child: GestureDetector(
+                        onTap: widget.onMain, child: const IkonPet()),
                   ),
                   Positioned(
                     left: 0,
                     right: 0,
                     bottom: bawah + 2,
                     child: Center(
-                      child: Text(satelit ? '© Esri' : '© OpenStreetMap © CARTO',
+                      child: Text(
+                          satelit ? '© Esri' : '© OpenStreetMap © CARTO',
                           style: TextStyle(
-                              fontSize: 10, color: satelit ? Colors.white : Colors.black54)),
+                              fontSize: 10,
+                              color:
+                                  satelit ? Colors.white : Colors.black54)),
                     ),
                   ),
                 ],
@@ -585,7 +491,8 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
               color: Colors.white,
               elevation: 10,
               clipBehavior: Clip.antiAlias,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(28)),
               child: ListView(
                 controller: gulung,
                 padding: const EdgeInsets.fromLTRB(12, 10, 12, 16),
@@ -595,20 +502,26 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
                       width: 44,
                       height: 5,
                       decoration: BoxDecoration(
-                          color: Colors.black12, borderRadius: BorderRadius.circular(3)),
+                          color: Colors.black12,
+                          borderRadius: BorderRadius.circular(3)),
                     ),
                   ),
                   const SizedBox(height: 16),
                   Row(children: [
-                    kotak(const IkonLokasi(), 'Lokasi', const Color(0xFFD9F2FF), widget.onLokasi),
-                    kotak(const IkonMomen(), 'Momen', const Color(0xFFE7E9FF), widget.onMomen),
-                    kotak(const IkonMain(), 'Main', const Color(0xFFFFDDF0), widget.onMain),
+                    kotak(const IkonLokasi(), 'Lokasi',
+                        const Color(0xFFD9F2FF), widget.onLokasi),
+                    kotak(const IkonMomen(), 'Momen',
+                        const Color(0xFFE7E9FF), widget.onMomen),
+                    kotak(const IkonMain(), 'Main', const Color(0xFFFFDDF0),
+                        widget.onMain),
                   ]),
                   const SizedBox(height: 8),
-                  baris(Icons.volunteer_activism_outlined, 'Kangen ${widget.missu}',
-                      widget.onKangen),
-                  baris(Icons.add_reaction_outlined, widget.mood, widget.onMomen),
-                  baris(Icons.event_outlined, widget.terdekat, widget.onPenting),
+                  baris(Icons.volunteer_activism_outlined,
+                      'Kangen ${widget.missu}', widget.onKangen),
+                  baris(Icons.add_reaction_outlined, widget.mood,
+                      widget.onMomen),
+                  baris(Icons.event_outlined, widget.terdekat,
+                      widget.onPenting),
                 ],
               ),
             ),
@@ -635,7 +548,6 @@ class _Hiasan extends CustomPainter {
       ..quadraticBezierTo(s.width * 0.14, 8, 0, 14)
       ..close();
     canvas.drawPath(atas, salju);
-
     final daun = Paint()..color = const Color(0xFF2E7D46);
     final x = s.width / 2;
     for (final arah in [-1.0, 1.0]) {
