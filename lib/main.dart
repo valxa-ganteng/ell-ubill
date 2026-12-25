@@ -7,6 +7,7 @@ import 'beranda.dart';
 import 'lokasi.dart';
 import 'main_game.dart';
 import 'momen.dart';
+import 'nonton.dart';
 import 'profil.dart';
 import 'wishlist.dart';
 
@@ -279,7 +280,7 @@ class _HomeState extends State<Home> {
             ? const Center(child: CircularProgressIndicator())
             : [
                 kita(),
-                const Center(child: Text('Nonton bareng segera hadir')),
+                const NontonPage(),
                 const WishlistPage(),
                 const ProfilPage(),
               ][tab],
