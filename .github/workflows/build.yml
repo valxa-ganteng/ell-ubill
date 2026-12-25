@@ -16,9 +16,44 @@ jobs:
       - run: sed -i 's/android:label="ell_ubill"/android:label="Ell \&amp; Ubill"/' android/app/src/main/AndroidManifest.xml
       - name: Izin aplikasi
         run: |
-          for IZIN in INTERNET ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACTIVITY_RECOGNITION POST_NOTIFICATIONS REQUEST_IGNORE_BATTERY_OPTIMIZATIONS; do
+          for IZIN in INTERNET ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACCESS_WIFI_STATE ACTIVITY_RECOGNITION POST_NOTIFICATIONS REQUEST_IGNORE_BATTERY_OPTIMIZATIONS; do
             sed -i "s/<application/<uses-permission android:name=\"android.permission.$IZIN\"\/>\n    <application/" android/app/src/main/AndroidManifest.xml
           done
+      - name: Baca nama operator
+        run: |
+          cat > android/app/src/main/kotlin/com/example/ell_ubill/MainActivity.kt <<'KOTLIN'
+          package com.example.ell_ubill
+
+          import android.content.Context
+          import android.telephony.SubscriptionManager
+          import android.telephony.TelephonyManager
+          import io.flutter.embedding.android.FlutterActivity
+          import io.flutter.embedding.engine.FlutterEngine
+          import io.flutter.plugin.common.MethodChannel
+
+          class MainActivity : FlutterActivity() {
+              override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+                  super.configureFlutterEngine(flutterEngine)
+                  MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "ellubill/operator")
+                      .setMethodCallHandler { call, result ->
+                          if (call.method == "nama") {
+                              val nama = try {
+                                  val telepon = getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
+                                  // SIM yang dipakai untuk data (penting di HP dua SIM).
+                                  telepon.createForSubscriptionId(
+                                      SubscriptionManager.getDefaultDataSubscriptionId()
+                                  ).networkOperatorName
+                              } catch (e: Exception) {
+                                  null
+                              }
+                              result.success(nama)
+                          } else {
+                              result.notImplemented()
+                          }
+                      }
+              }
+          }
+          KOTLIN
       - name: Pasang kunci Google Maps
         env:
           KUNCI_MAPS: ${{ secrets.KUNCI_MAPS }}
