@@ -20,7 +20,9 @@ jobs:
       - run: flutter pub get
       - name: Bangun APK
         shell: bash
-        run: flutter build apk --release --build-number=${{ github.run_number }} 2>&1 | tee log.txt
+        env:
+          KUNCI_PETA: ${{ secrets.KUNCI_PETA }}
+        run: flutter build apk --release --build-number=${{ github.run_number }} --dart-define=KUNCI_PETA="$KUNCI_PETA" 2>&1 | tee log.txt
       - name: LIHAT ERROR
         if: failure()
         run: grep -E -A20 "What went wrong|^lib/.*Error" log.txt || tail -n 60 log.txt
