@@ -45,6 +45,25 @@ const _interaksi = [
   ['📸', 'Ketahuan'],
 ];
 
+/// Membaca string JSON menjadi Map. Kosong, null, rusak, atau bukan Map
+/// menghasilkan Map kosong supaya aplikasi tidak crash.
+Map<String, dynamic> _bacaMap(String? raw) {
+  if (raw == null || raw.isEmpty) return {};
+  try {
+    final v = jsonDecode(raw);
+    return v is Map ? Map<String, dynamic>.from(v) : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+/// Mengambil tanggal (10 karakter pertama) untuk perbandingan hari.
+/// Aman walau string lebih pendek dari 10 karakter.
+String kunciHari(Object? v) {
+  final s = (v ?? '').toString();
+  return s.length >= 10 ? s.substring(0, 10) : s;
+}
+
 Widget kolase(List<String?> f, int bentuk) {
   Widget isi(int i) => gambar(f[i]);
   if (f.length == 1) return isi(0);
@@ -94,10 +113,12 @@ class _MomenState extends State<MomenPage> {
   Future<void> muat() async {
     final p = await SharedPreferences.getInstance();
     if (!mounted) return;
+    final dataBaru = _bacaMap(p.getString('momen'));
+    final profilBaru = _bacaMap(p.getString('profil'));
     setState(() {
       prefs = p;
-      data = Map<String, dynamic>.from(jsonDecode(p.getString('momen') ?? '{}'));
-      profil = Map<String, dynamic>.from(jsonDecode(p.getString('profil') ?? '{}'));
+      data = dataBaru;
+      profil = profilBaru;
     });
   }
 
@@ -105,16 +126,20 @@ class _MomenState extends State<MomenPage> {
     prefs?.setString('momen', jsonEncode(data));
   }
 
-  List<Map<String, dynamic>> get post =>
-      List<Map<String, dynamic>>.from((data['post'] ?? []) as List);
+  // Hanya entri Map yang diambil. whereType menjaga identitas Map.
+  List<Map<String, dynamic>> get post {
+    final v = data['post'];
+    if (v is! List) return [];
+    return List<Map<String, dynamic>>.from(v.whereType<Map<String, dynamic>>());
+  }
 
   String get nama {
-    final n = (profil['a_nama'] ?? '') as String;
+    final n = (profil['a_nama'] ?? '').toString();
     return n.isEmpty ? 'Aku' : n;
   }
 
   Widget avatar(double r) {
-    final f = (profil['a_foto'] ?? '') as String;
+    final f = (profil['a_foto'] ?? '').toString();
     final ada = f.isNotEmpty && File(f).existsSync();
     return CircleAvatar(
       radius: r,
@@ -147,7 +172,7 @@ class _MomenState extends State<MomenPage> {
   }
 
   Future<void> status() async {
-    final p = (profil['p_nama'] ?? '') as String;
+    final p = (profil['p_nama'] ?? '').toString();
     final pasangan = p.isEmpty ? 'kamu' : p;
     final pilih = await showModalBottomSheet<List<String>>(
       context: context,
@@ -266,7 +291,7 @@ class _MomenState extends State<MomenPage> {
         context, MaterialPageRoute(builder: (_) => halaman));
     if (baru == null || !mounted) return;
     final list = [...post, baru]
-      ..sort((a, b) => (b['w'] as String).compareTo(a['w'] as String));
+      ..sort((a, b) => (b['w'] ?? '').toString().compareTo((a['w'] ?? '').toString()));
     setState(() => data['post'] = list);
     simpan();
     terkirim();
@@ -298,7 +323,7 @@ class _MomenState extends State<MomenPage> {
 
   void petaCinta() {
     final tempat = post
-        .map((p) => (p['k'] ?? '') as String)
+        .map((p) => (p['k'] ?? '').toString())
         .where((k) => k.isNotEmpty)
         .toSet();
     Navigator.push(
@@ -346,11 +371,14 @@ class _MomenState extends State<MomenPage> {
       );
 
   Widget ajakan() {
-    final s = data['status'] as Map?;
+    final mentah = data['status'];
+    final Map? s = mentah is Map ? mentah : null;
     var sisa = Duration.zero;
     if (s != null) {
-      sisa = const Duration(hours: 24) -
-          DateTime.now().difference(DateTime.parse(s['w'] as String));
+      final w = DateTime.tryParse((s['w'] ?? '').toString());
+      if (w != null) {
+        sisa = const Duration(hours: 24) - DateTime.now().difference(w);
+      }
     }
     final aktif = sisa > Duration.zero;
     final nomor = DateTime.now().day % _tanya.length;
@@ -409,13 +437,13 @@ class _MomenState extends State<MomenPage> {
 
   Widget entri(List<Map<String, dynamic>> list, int i) {
     final p = list[i];
-    final w = DateTime.parse(p['w'] as String);
-    final sama = i > 0 &&
-        (list[i - 1]['w'] as String).substring(0, 10) ==
-            (p['w'] as String).substring(0, 10);
-    final foto = List<String>.from(p['f'] as List);
-    final teks = (p['t'] ?? '') as String;
-    final lokasi = (p['k'] ?? '') as String;
+    final w = DateTime.tryParse((p['w'] ?? '').toString()) ?? DateTime.now();
+    final sama = i > 0 && kunciHari(list[i - 1]['w']) == kunciHari(p['w']);
+    final foto = p['f'] is List
+        ? List<String>.from((p['f'] as List).whereType<String>())
+        : <String>[];
+    final teks = (p['t'] ?? '').toString();
+    final lokasi = (p['k'] ?? '').toString();
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onLongPress: () => hapus(i),
@@ -465,7 +493,7 @@ class _MomenState extends State<MomenPage> {
                       child: SizedBox(
                         height: 260,
                         width: double.infinity,
-                        child: kolase(foto, (p['l'] ?? 0) as int),
+                        child: kolase(foto, p['l'] is num ? (p['l'] as num).toInt() : 0),
                       ),
                     ),
                   ),
