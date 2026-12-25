@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'main_game.dart';
 import 'momen.dart';
 import 'wishlist.dart';
 
@@ -46,8 +47,9 @@ class _ProfilState extends State<ProfilPage> {
   int get hari {
     final n = DateTime.now();
     return DateTime.utc(n.year, n.month, n.day)
-        .difference(DateTime.utc(jadian.year, jadian.month, jadian.day))
-        .inDays;
+            .difference(DateTime.utc(jadian.year, jadian.month, jadian.day))
+            .inDays +
+        1;
   }
 
   int get streak {
@@ -177,7 +179,7 @@ class _ProfilState extends State<ProfilPage> {
               () => info('Bersama selama $hari hari', 'Sejak ${_tgl(jadian)}.\nUbah tanggal di tab Kita.')),
           kotak(Icons.auto_stories_outlined, 'Kisah cinta kalian', '$kisah',
               () => buka(const MomenPage())),
-          kotak(Icons.pets_outlined, 'Pet', '1', () => info('Pet', 'Segera hadir')),
+          kotak(Icons.pets_outlined, 'Pet', '1', () => buka(const PetPage())),
           kotak(Icons.volunteer_activism_outlined, 'MissU', '$missu', kangen),
           kotak(Icons.local_fire_department_outlined, 'Streak Cinta', '$streak',
               () => info('Streak Cinta', 'Jumlah hari berturut-turut ada momen baru.')),
