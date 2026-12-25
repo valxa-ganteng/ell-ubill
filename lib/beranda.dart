@@ -1,13 +1,19 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:latlong2/latlong.dart';
+import 'package:latlong2/latlong.dart' hide Path;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'ikon.dart';
 import 'setelan.dart';
+
+const _ungu = Color(0xFF8B6CF6);
+const _abuMuda = Color(0xFFF7F8FA);
+const _petaBiasa = 'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
+const _esri = 'https://server.arcgisonline.com/ArcGIS/rest/services';
 
 class BerandaPage extends StatefulWidget {
   final DateTime jadian;
@@ -45,7 +51,13 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
   String animasi = '';
   String foto = '';
 
-  static const daftarAnimasi = {'': 'Mati', '❄️': 'Salju', '🫧': 'Gelembung', '🌸': 'Sakura', '🤍': 'Hati'};
+  static const daftarAnimasi = {'': 'Mati', '❄': 'Salju', '🫧': 'Gelembung', '🌸': 'Sakura', '🤍': 'Hati'};
+  static const gaya = {
+    '❄': (Icons.ac_unit_rounded, Color(0xFF4FC3F7)),
+    '🫧': (Icons.bubble_chart_rounded, Color(0xFFA78BFA)),
+    '🌸': (Icons.local_florist_rounded, Color(0xFFFF80AB)),
+    '🤍': (Icons.favorite_rounded, Color(0xFFF06BD6)),
+  };
 
   @override
   void initState() {
@@ -148,77 +160,165 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
         1;
   }
 
-  void lembar(Widget Function(void Function(VoidCallback) ubah) isi) {
+  // ---------- PANEL LAPISAN ----------
+
+  Widget judul(String t) => Padding(
+        padding: const EdgeInsets.fromLTRB(0, 20, 0, 12),
+        child: Text(t, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+      );
+
+  Widget wadah(Widget isi) => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(color: _abuMuda, borderRadius: BorderRadius.circular(18)),
+        child: isi,
+      );
+
+  Widget jenis(String nama, String url, bool dipilih, VoidCallback aksi) => Expanded(
+        child: GestureDetector(
+          onTap: aksi,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 5),
+            child: Column(children: [
+              Container(
+                height: 64,
+                width: double.infinity,
+                padding: const EdgeInsets.all(2),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: dipilih ? _ungu : Colors.transparent, width: 2),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.network(url,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => Container(color: Colors.black12)),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(nama, style: TextStyle(color: dipilih ? _ungu : Colors.black87)),
+            ]),
+          ),
+        ),
+      );
+
+  Widget pilihan(String nama, Widget isi, bool dipilih, VoidCallback aksi) => GestureDetector(
+        onTap: aksi,
+        child: Padding(
+          padding: const EdgeInsets.only(right: 12),
+          child: Column(children: [
+            Container(
+              width: 66,
+              height: 66,
+              decoration: BoxDecoration(
+                color: const Color(0xFFEAF0FA),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: dipilih ? _ungu : Colors.transparent, width: 2),
+              ),
+              child: Center(child: isi),
+            ),
+            const SizedBox(height: 6),
+            Text(nama,
+                style: TextStyle(fontSize: 13, color: dipilih ? _ungu : Colors.black87)),
+          ]),
+        ),
+      );
+
+  Widget contoh(IconData ikon, Color warna) =>
+      Stack(alignment: Alignment.center, children: [
+        const SizedBox(width: 62, height: 62),
+        const Positioned(
+          left: 8,
+          child: CircleAvatar(
+              radius: 15,
+              backgroundColor: Colors.white,
+              child: Icon(Icons.face_rounded, size: 22, color: Color(0xFFB08968))),
+        ),
+        Positioned(right: 16, top: 20, child: Icon(ikon, size: 15, color: warna)),
+        Positioned(right: 4, top: 12, child: Icon(ikon, size: 11, color: warna.withOpacity(0.7))),
+        Positioned(right: 6, bottom: 16, child: Icon(ikon, size: 9, color: warna.withOpacity(0.5))),
+      ]);
+
+  void lapisan() {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.white,
       isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => StatefulBuilder(
-        builder: (_, segar) => SafeArea(
+      builder: (c) => StatefulBuilder(builder: (_, segar) {
+        void ubah(VoidCallback f) {
+          setState(f);
+          segar(() {});
+        }
+
+        void pilihPeta(bool v) {
+          ubah(() => satelit = v);
+          prefs?.setBool('satelit', v);
+        }
+
+        return SafeArea(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-            child: isi((f) {
-              setState(f);
-              segar(() {});
-            }),
+            padding: const EdgeInsets.fromLTRB(18, 10, 18, 20),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Align(
+                alignment: Alignment.centerRight,
+                child: IconButton(
+                  style: IconButton.styleFrom(backgroundColor: _abuMuda),
+                  icon: const Icon(Icons.close_rounded),
+                  onPressed: () => Navigator.pop(c),
+                ),
+              ),
+              judul('Jenis peta'),
+              wadah(Row(children: [
+                jenis(
+                    'Default',
+                    'https://a.basemaps.cartocdn.com/rastertiles/voyager/12/3272/2126.png',
+                    !satelit,
+                    () => pilihPeta(false)),
+                jenis('Satelit', '$_esri/World_Imagery/MapServer/tile/12/2126/3272', satelit,
+                    () => pilihPeta(true)),
+              ])),
+              judul('Real-Time'),
+              wadah(Row(children: [
+                pilihan(
+                    'Kecepatan',
+                    const Icon(Icons.speed_rounded, color: Color(0xFF22B573), size: 30),
+                    tampilKecepatan, () {
+                  ubah(() => tampilKecepatan = !tampilKecepatan);
+                  prefs?.setBool('tampilKecepatan', tampilKecepatan);
+                }),
+                pilihan(
+                    'Status',
+                    const Icon(Icons.emoji_emotions_rounded, color: _ungu, size: 30),
+                    tampilStatus, () {
+                  ubah(() => tampilStatus = !tampilStatus);
+                  prefs?.setBool('tampilStatus', tampilStatus);
+                }),
+              ])),
+              judul('Animasi'),
+              wadah(SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(children: [
+                  for (final a in daftarAnimasi.entries)
+                    pilihan(
+                        a.value,
+                        a.key.isEmpty
+                            ? const Icon(Icons.block_rounded, color: Colors.black38)
+                            : contoh(gaya[a.key]!.$1, gaya[a.key]!.$2),
+                        animasi == a.key, () {
+                      ubah(() => animasi = a.key);
+                      prefs?.setString('animasi', a.key);
+                      a.key.isEmpty ? gerak.stop() : gerak.repeat();
+                    }),
+                ]),
+              )),
+            ]),
           ),
-        ),
-      ),
+        );
+      }),
     );
   }
 
-  Widget judul(String t) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        child: Text(t, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-      );
-
-  void lapisan() => lembar((ubah) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        judul('Jenis peta'),
-        Wrap(spacing: 8, children: [
-          for (final (nilai, nama) in [(false, 'Default'), (true, 'Satelit')])
-            ChoiceChip(
-              label: Text(nama),
-              selected: satelit == nilai,
-              onSelected: (_) {
-                ubah(() => satelit = nilai);
-                prefs?.setBool('satelit', nilai);
-              },
-            ),
-        ]),
-        judul('Tampilan'),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Kecepatan'),
-          value: tampilKecepatan,
-          onChanged: (v) {
-            ubah(() => tampilKecepatan = v);
-            prefs?.setBool('tampilKecepatan', v);
-          },
-        ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Status'),
-          value: tampilStatus,
-          onChanged: (v) {
-            ubah(() => tampilStatus = v);
-            prefs?.setBool('tampilStatus', v);
-          },
-        ),
-        judul('Animasi'),
-        Wrap(spacing: 8, children: [
-          for (final a in daftarAnimasi.entries)
-            ChoiceChip(
-              label: Text('${a.key} ${a.value}'.trim()),
-              selected: animasi == a.key,
-              onSelected: (_) {
-                ubah(() => animasi = a.key);
-                prefs?.setString('animasi', a.key);
-                a.key.isEmpty ? gerak.stop() : gerak.repeat();
-              },
-            ),
-        ]),
-      ]));
+  // ---------- HALAMAN ----------
 
   Future<void> setelan() async {
     await Navigator.push(
@@ -251,23 +351,53 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
         ),
       );
 
-  Widget label(String t) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+  Widget label(String t, [IconData? ikon]) => Container(
+        margin: const EdgeInsets.only(bottom: 3),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(10),
           boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 4)],
         ),
-        child: Text(t,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (ikon != null) ...[
+            Icon(ikon, size: 16, color: const Color(0xFF22B573)),
+            const SizedBox(width: 6),
+          ],
+          Flexible(
+            child: Text(t,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+          ),
+        ]),
+      );
+
+  Widget jejak() => AnimatedBuilder(
+        animation: gerak,
+        builder: (_, __) => Stack(children: [
+          for (var i = 0; i < 9; i++)
+            Builder(builder: (_) {
+              final t = (gerak.value * 6 + i / 9) % 1;
+              return Positioned(
+                left: 112 + t * 68,
+                top: 100 - t * 28 + math.sin(i * 2.3) * 11,
+                child: Opacity(
+                  opacity: 1 - t,
+                  child: Icon(gaya[animasi]!.$1,
+                      size: 18 - t * 8,
+                      color: gaya[animasi]!.$2,
+                      shadows: const [Shadow(color: Colors.white, blurRadius: 6)]),
+                ),
+              );
+            }),
+        ]),
       );
 
   Widget penanda() => Column(mainAxisAlignment: MainAxisAlignment.end, children: [
         if (tampilStatus && widget.mood != 'Mood kamu?') label(widget.mood),
-        if (tampilKecepatan && aktif) label('${kmj.round()} km/h'),
-        const SizedBox(height: 4),
+        if (tampilKecepatan && aktif) label('${kmj.round()} km/h', Icons.speed_rounded),
+        const SizedBox(height: 2),
         Container(
           width: 56,
           height: 56,
@@ -284,6 +414,32 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
           ),
         ),
       ]);
+
+  Widget kartuHari() => GestureDetector(
+        onTap: widget.onTanggal,
+        child: CustomPaint(
+          foregroundPainter: _Hiasan(),
+          child: Container(
+            margin: const EdgeInsets.only(top: 6),
+            padding: const EdgeInsets.fromLTRB(20, 9, 20, 6),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: const Color(0xFF3FA95A), width: 4),
+              boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 8)],
+            ),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Text('Bersama selama', style: TextStyle(fontSize: 14, height: 1.2)),
+              Text.rich(TextSpan(children: [
+                TextSpan(
+                    text: '$hari',
+                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+                const TextSpan(text: ' hari', style: TextStyle(fontSize: 14)),
+              ])),
+            ]),
+          ),
+        ),
+      );
 
   Widget kotak(Widget ikon, String teks, Color warna, VoidCallback aksi) => Expanded(
         child: Padding(
@@ -335,72 +491,47 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
           children: [
             TileLayer(
               key: ValueKey(satelit),
-              urlTemplate: satelit
-                  ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
-                  : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+              urlTemplate:
+                  satelit ? '$_esri/World_Imagery/MapServer/tile/{z}/{y}/{x}' : _petaBiasa,
+              retinaMode: satelit ? false : RetinaMode.isHighDensity(context),
               userAgentPackageName: 'com.valxa.ellubill',
               maxNativeZoom: 18,
             ),
+            if (satelit)
+              TileLayer(
+                urlTemplate:
+                    '$_esri/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+                userAgentPackageName: 'com.valxa.ellubill',
+                maxNativeZoom: 18,
+              ),
             if (posisi != null)
               MarkerLayer(markers: [
                 Marker(
                   point: posisi!,
-                  width: 140,
+                  width: 200,
                   height: 220,
-                  child: Align(
-                    alignment: Alignment.topCenter,
-                    child: SizedBox(height: 138, child: penanda()),
-                  ),
+                  child: Stack(children: [
+                    if (gaya.containsKey(animasi)) Positioned.fill(child: jejak()),
+                    Positioned(left: 30, top: 0, width: 140, height: 138, child: penanda()),
+                  ]),
                 ),
               ]),
           ],
         ),
-        if (animasi.isNotEmpty)
-          IgnorePointer(
-            child: AnimatedBuilder(
-              animation: gerak,
-              builder: (_, __) => Stack(children: [
-                for (var i = 0; i < 18; i++)
-                  Positioned(
-                    left: (i * 67) % ukuran.maxWidth,
-                    top: ((gerak.value + i * 0.137) % 1) * ukuran.maxHeight,
-                    child: Text(animasi, style: TextStyle(fontSize: 10.0 + i % 3 * 4)),
-                  ),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                bulat(Bentuk.setelan, setelan),
+                Expanded(child: Align(heightFactor: 1, child: kartuHari())),
+                const SizedBox(width: 50),
               ]),
             ),
-          ),
-        SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              bulat(Bentuk.setelan, setelan),
-              Expanded(
-                child: Center(
-                  child: GestureDetector(
-                    onTap: widget.onTanggal,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(22),
-                        border: Border.all(color: const Color(0xFF4CAF64), width: 3),
-                        boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 8)],
-                      ),
-                      child: Column(children: [
-                        const Text('Bersama selama', style: TextStyle(fontSize: 14)),
-                        Text.rich(TextSpan(children: [
-                          TextSpan(
-                              text: '$hari',
-                              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
-                          const TextSpan(text: ' hari', style: TextStyle(fontSize: 14)),
-                        ])),
-                      ]),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 50),
-            ]),
           ),
         ),
         ValueListenableBuilder<double>(
@@ -429,7 +560,7 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
                     right: 0,
                     bottom: bawah + 2,
                     child: Center(
-                      child: Text(satelit ? '© Esri' : '© OpenStreetMap',
+                      child: Text(satelit ? '© Esri' : '© OpenStreetMap © CARTO',
                           style: TextStyle(
                               fontSize: 10, color: satelit ? Colors.white : Colors.black54)),
                     ),
@@ -474,7 +605,8 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
                     kotak(const IkonMain(), 'Main', const Color(0xFFFFDDF0), widget.onMain),
                   ]),
                   const SizedBox(height: 8),
-                  baris(Icons.volunteer_activism_outlined, 'Kangen ${widget.missu}', widget.onKangen),
+                  baris(Icons.volunteer_activism_outlined, 'Kangen ${widget.missu}',
+                      widget.onKangen),
                   baris(Icons.add_reaction_outlined, widget.mood, widget.onMomen),
                   baris(Icons.event_outlined, widget.terdekat, widget.onPenting),
                 ],
@@ -485,4 +617,39 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
       ]);
     });
   }
+}
+
+// Hiasan salju dan daun di atas kartu hari
+class _Hiasan extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size s) {
+    final salju = Paint()..color = const Color(0xFFD6EEFA);
+    final atas = Path()
+      ..moveTo(0, 14)
+      ..quadraticBezierTo(4, 3, 20, 5)
+      ..quadraticBezierTo(s.width * 0.3, 0, s.width * 0.5, 6)
+      ..quadraticBezierTo(s.width * 0.75, 0, s.width - 18, 5)
+      ..quadraticBezierTo(s.width - 3, 4, s.width, 14)
+      ..quadraticBezierTo(s.width * 0.82, 8, s.width * 0.66, 12)
+      ..quadraticBezierTo(s.width * 0.45, 8, s.width * 0.28, 12)
+      ..quadraticBezierTo(s.width * 0.14, 8, 0, 14)
+      ..close();
+    canvas.drawPath(atas, salju);
+
+    final daun = Paint()..color = const Color(0xFF2E7D46);
+    final x = s.width / 2;
+    for (final arah in [-1.0, 1.0]) {
+      final p = Path()
+        ..moveTo(x, 6)
+        ..quadraticBezierTo(x + arah * 10, -5, x + arah * 23, 3)
+        ..quadraticBezierTo(x + arah * 12, 15, x, 6);
+      canvas.drawPath(p, daun);
+    }
+    final buah = Paint()..color = const Color(0xFFD64545);
+    canvas.drawCircle(Offset(x - 4, 7), 4.5, buah);
+    canvas.drawCircle(Offset(x + 4, 7), 4.5, buah);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter lama) => false;
 }
