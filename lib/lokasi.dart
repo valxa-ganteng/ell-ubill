@@ -12,24 +12,26 @@ import 'package:url_launcher/url_launcher.dart';
 import 'lapisan.dart';
 import 'tempat.dart';
 
-const _abu = Color(0xFFF6F6F8);
+const _abu = Color(0xFFF6F6F6);
 const _hitam = Color(0xFF111827);
 const _bulan = [
   'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
   'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'
 ];
+
 const _gayaPeta = '''
 [
- {"featureType":"landscape","elementType":"geometry","stylers":[{"color":"#f4f5f7"}]},
- {"featureType":"landscape.man_made","elementType":"geometry.stroke","stylers":[{"color":"#d5dbe3"}]},
- {"featureType":"road","elementType":"geometry","stylers":[{"color":"#c6d1de"}]},
- {"featureType":"road","elementType":"labels.text.fill","stylers":[{"color":"#5b6b80"}]},
- {"featureType":"water","elementType":"geometry","stylers":[{"color":"#9fdcf0"}]}
+  {"featureType": "landscape", "elementType": "geometry", "stylers": [{"color":"#f4f5f7"}]},
+  {"featureType": "landscape.man_made", "elementType": "geometry.stroke", "stylers": [{"color":"#d5dbe3"}]},
+  {"featureType": "road", "elementType": "geometry", "stylers": [{"color":"#c6d1de"}]},
+  {"featureType": "road", "elementType": "labels.text.fill", "stylers": [{"color":"#5b6b80"}]},
+  {"featureType": "water", "elementType": "geometry", "stylers": [{"color":"#9fdcf0"}]}
 ]
 ''';
 
 class LokasiPage extends StatefulWidget {
   const LokasiPage({super.key});
+
   @override
   State<LokasiPage> createState() => _LokasiState();
 }
@@ -39,7 +41,6 @@ class _LokasiState extends State<LokasiPage>
   Map<String, dynamic> data = {};
   Map<String, dynamic> profil = {};
   SharedPreferences? prefs;
-
   GoogleMapController? map;
   final kamera = ValueNotifier<CameraPosition>(
       const CameraPosition(target: LatLng(-6.9175, 107.6191), zoom: 12));
@@ -57,6 +58,7 @@ class _LokasiState extends State<LokasiPage>
   LatLng? titikAlamat;
   String alamat = 'Mencari alamat...';
   String cuaca = 'Lihat cuaca';
+  int kodeCuaca = 0;
   int? baterai;
   bool mengisi = false;
   bool online = true;
@@ -64,6 +66,7 @@ class _LokasiState extends State<LokasiPage>
   DateTime? diperbarui;
   DateTime hari = DateTime.now();
   int hitung = 0;
+
   StreamSubscription<Position>? aliran;
   StreamSubscription<BatteryState>? aliranBaterai;
   StreamSubscription<List<ConnectivityResult>>? aliranSinyal;
@@ -215,8 +218,8 @@ class _LokasiState extends State<LokasiPage>
       titikAlamat = t;
       cariAlamat(t);
       cariCuaca(t);
+      catat(p);
     }
-    catat(p);
   }
 
   void keSaya() {
@@ -279,13 +282,36 @@ class _LokasiState extends State<LokasiPage>
               ? 'Berawan'
               : k <= 48
                   ? 'Berkabut'
-                  : 'Hujan';
-      if (mounted) setState(() => cuaca = '$teks $suhu°');
+                  : k >= 95
+                      ? 'Badai'
+                      : 'Hujan';
+      if (mounted) {
+        setState(() {
+          kodeCuaca = k;
+          cuaca = '$teks $suhu°';
+        });
+      }
     } catch (_) {}
   }
 
-  List<Map<String, dynamic>> get riwayat =>
-      List<Map<String, dynamic>>.from((data['riwayat'] ?? []) as List);
+  Icon _ikonCuaca() {
+    if (kodeCuaca == 0) {
+      return const Icon(Icons.wb_sunny_rounded, size: 14, color: Color(0xFFF59E0B));
+    }
+    if (kodeCuaca <= 3) {
+      return const Icon(Icons.wb_cloudy_rounded, size: 14, color: Color(0xFF4FB3F6));
+    }
+    if (kodeCuaca <= 48) {
+      return const Icon(Icons.cloud_rounded, size: 14, color: Color(0xFF94A3B8));
+    }
+    if (kodeCuaca >= 95) {
+      return const Icon(Icons.thunderstorm_rounded, size: 14, color: Color(0xFF7C3AED));
+    }
+    return const Icon(Icons.grain_rounded, size: 14, color: Color(0xFF3B82F6));
+  }
+
+  List> get riwayat =>
+      List>.from((data['riwayat'] ?? []) as List);
 
   void catat(Position p) {
     if (!bagi || !mounted) return;
@@ -293,10 +319,7 @@ class _LokasiState extends State<LokasiPage>
     final r = riwayat;
     final t = LatLng(p.latitude, p.longitude);
     final lanjut = r.isNotEmpty &&
-        kini
-                .difference(DateTime.fromMillisecondsSinceEpoch(r.last['s']))
-                .inMinutes <
-            3 &&
+        kini.difference(DateTime.fromMillisecondsSinceEpoch(r.last['s'])).inMinutes < 3 &&
         jarak(LatLng(r.last['lat'], r.last['lng']), t) < 100;
     if (lanjut) {
       r.last['s'] = kini.millisecondsSinceEpoch;
@@ -331,8 +354,8 @@ class _LokasiState extends State<LokasiPage>
     return n.isEmpty ? 'Aku' : n;
   }
 
-  List<Map<String, dynamic>> get tempat =>
-      List<Map<String, dynamic>>.from((data['tempat'] ?? []) as List);
+  List> get tempat =>
+      List>.from((data['tempat'] ?? []) as List);
 
   Map<String, dynamic>? get diTempat {
     if (pos == null) return null;
@@ -415,20 +438,23 @@ class _LokasiState extends State<LokasiPage>
     );
   }
 
-  // ---------- HALAMAN PENGATURAN ----------
-
+  // ============== HALAMAN PENGATURAN ==============
   Future<void> halaman(
       String judul, List<Widget> Function(StateSetter) isi) async {
     await Navigator.push(
-        context,
-        MaterialPageRoute(
-            builder: (_) => StatefulBuilder(
-                builder: (c, set) => Scaffold(
-                      appBar: AppBar(title: Text(judul), centerTitle: true),
-                      body: ListView(
-                          padding: const EdgeInsets.all(16),
-                          children: isi(set)),
-                    ))));
+      context,
+      MaterialPageRoute(
+        builder: (_) => StatefulBuilder(
+          builder: (c, set) => Scaffold(
+            appBar: AppBar(title: Text(judul), centerTitle: true),
+            body: ListView(
+              padding: const EdgeInsets.all(16),
+              children: isi(set),
+            ),
+          ),
+        ),
+      ),
+    );
     if (mounted) setState(() {});
   }
 
@@ -485,16 +511,17 @@ class _LokasiState extends State<LokasiPage>
             ),
           ),
           Slider(
-              activeColor: ungu,
-              min: 20,
-              max: 200,
-              divisions: 18,
-              value: v,
-              onChanged: (x) {
-                set(() => data['cepat'] = x);
-                simpan();
-              }),
-          saklar('cepatOn', 'Notifikasi Push', 'Aktif setelah tersambung', set),
+            activeColor: ungu,
+            min: 20,
+            max: 200,
+            divisions: 18,
+            value: v,
+            onChanged: (x) {
+              set(() => data['cepat'] = x);
+              simpan();
+            },
+          ),
+          saklar('cepaton', 'Notifikasi Push', 'Aktif setelah tersambung', set),
         ];
       });
 
@@ -507,20 +534,21 @@ class _LokasiState extends State<LokasiPage>
           const SizedBox(height: 32),
           besar('${v.round()}', 'meter'),
           Slider(
-              activeColor: ungu,
-              min: 300,
-              max: 1000,
-              divisions: 14,
-              value: v,
-              onChanged: (x) {
-                set(() => data['dekat'] = x);
-                simpan();
-              }),
+            activeColor: ungu,
+            min: 300,
+            max: 1000,
+            divisions: 14,
+            value: v,
+            onChanged: (x) {
+              set(() => data['dekat'] = x);
+              simpan();
+            },
+          ),
           const Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [Text('300'), Text('1000')]),
           const SizedBox(height: 16),
-          saklar('dekatOn', 'Notifikasi Push', 'Aktif setelah tersambung', set),
+          saklar('dekaton', 'Notifikasi Push', 'Aktif setelah tersambung', set),
         ];
       });
 
@@ -560,7 +588,7 @@ class _LokasiState extends State<LokasiPage>
         final b = (data['bangun'] ?? 420) as int;
         final d = (b - a + 1440) % 1440;
         return [
-          const Center(child: Text('🌙', style: TextStyle(fontSize: 64))),
+          const Center(child: Text('😴', style: TextStyle(fontSize: 64))),
           const SizedBox(height: 24),
           const Text('Tujuan tidur saya', style: TextStyle(fontSize: 18)),
           Card(
@@ -575,8 +603,8 @@ class _LokasiState extends State<LokasiPage>
           Text('Durasi: ${d ~/ 60} jam ${d % 60} menit'),
           const SizedBox(height: 24),
           const Text('Target tidur pasangan', style: TextStyle(fontSize: 18)),
-          menu('🛏', '--', 'Waktu tidur', segera),
-          menu('☀', '--', 'Waktu bangun', segera),
+          menu('🌙', 'Waktu tidur', 'Segera hadir', segera),
+          menu('☀️', 'Waktu bangun', 'Segera hadir', segera),
           const SizedBox(height: 24),
           const Text('Beri Tahu Saya', style: TextStyle(fontSize: 18)),
           saklar('ingatTidur', 'Waktunya tidur', 'Ingatkan aku', set),
@@ -589,7 +617,7 @@ class _LokasiState extends State<LokasiPage>
     final titik = pos != null
         ? LatLng(pos!.latitude, pos!.longitude)
         : kamera.value.target;
-    final hasil = await Navigator.push<Map<String, dynamic>>(
+    final hasil = await Navigator.push>(
       context,
       MaterialPageRoute(
         builder: (_) => TambahTempatPage(
@@ -656,20 +684,19 @@ class _LokasiState extends State<LokasiPage>
   void kustom() => halaman(
       'Perlindungan Langsung',
       (set) => [
-            menu('🛡', 'Izin lokasi', 'GPS, izin aplikasi, bagikan lokasi',
+            menu('📍', 'Izin lokasi', 'GPS, izin aplikasi, bagikan lokasi',
                 bukaIzin),
             menu('🚗', 'Peringatan kecepatan',
                 'Batas ${angka('cepat', 100).round()} km/h', kecepatan),
             menu('🏠', 'Peringatan Lokasi', 'Tiba atau meninggalkan tempat',
                 peringatanTempat),
-            menu('💕', 'Peringatan Sekitar',
+            menu('📏', 'Peringatan Sekitar',
                 'Jarak ${angka('dekat', 300).round()} meter', terdekat),
             menu('😴', 'Peringatan Tidur', 'Tidur, bangun, begadang', tidur),
-            saklar('batOn', 'Peringatan Baterai Lemah', 'Di bawah 20%', set),
+            saklar('baton', 'Peringatan Baterai Lemah', 'Di bawah 20%', set),
           ]);
 
-  // ---------- BAGIAN TAMPILAN ----------
-
+  // ============== BAGIAN TAMPILAN ==============
   Widget tombol(IconData ikon, VoidCallback aksi) => Material(
         color: Colors.white,
         shape: const CircleBorder(),
@@ -729,8 +756,9 @@ class _LokasiState extends State<LokasiPage>
                 width: 58 + t * 70,
                 height: 58 + t * 70,
                 decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: ungu.withAlpha(((1 - t) * 100).round())),
+                  shape: BoxShape.circle,
+                  color: ungu.withAlpha(((1 - t) * 100).round()),
+                ),
               ),
             );
           },
@@ -752,34 +780,34 @@ class _LokasiState extends State<LokasiPage>
             child: Container(
               padding: const EdgeInsets.all(3),
               decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Colors.white,
-                  boxShadow: [
-                    BoxShadow(color: Colors.black38, blurRadius: 6)
-                  ]),
+                shape: BoxShape.circle,
+                color: Colors.white,
+                boxShadow: [BoxShadow(color: Colors.black38, blurRadius: 6)],
+              ),
               child: avatar(26),
             ),
             builder: (_, anak) => Transform.scale(
-                scale: 1 + math.sin(denyut.value * math.pi * 2) * .06,
-                child: anak),
+              scale: 1 + math.sin(denyut.value * math.pi * 2) * .06,
+              child: anak,
+            ),
           ),
         ]),
       ),
     ]);
   }
 
-  // Posisi titik di layar (peta tidak diputar dan tidak dimiringkan)
   Offset diLayar(LatLng t, CameraPosition k, double lebar, double tinggiPeta) {
     double x(double lng) => (lng + 180) / 360;
     double y(double lat) {
       final s = math.sin(lat * math.pi / 180);
-      return .5 - math.log((1 + s) / (1 - s)) / (4 * math.pi);
+      return 0.5 - math.log((1 + s) / (1 - s)) / (4 * math.pi);
     }
 
     final skala = 256 * math.pow(2, k.zoom).toDouble();
     return Offset(
-        lebar / 2 + (x(t.longitude) - x(k.target.longitude)) * skala,
-        tinggiPeta / 2 + (y(t.latitude) - y(k.target.latitude)) * skala);
+      lebar / 2 + (x(t.longitude) - x(k.target.longitude)) * skala,
+      tinggiPeta / 2 + (y(t.latitude) - y(k.target.latitude)) * skala,
+    );
   }
 
   Widget info(Widget ikon, String teks) =>
@@ -823,13 +851,15 @@ class _LokasiState extends State<LokasiPage>
                     padding: EdgeInsets.symmetric(
                         horizontal: pil ? 10 : 0, vertical: 2),
                     decoration: BoxDecoration(
-                        color: pil ? _hitam : Colors.transparent,
-                        borderRadius: BorderRadius.circular(10)),
+                      color: pil ? _hitam : Colors.transparent,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                     child: Text(isi,
                         maxLines: 1,
                         style: TextStyle(
-                            fontSize: 10,
-                            color: pil ? Colors.white : Colors.black54)),
+                          fontSize: 10,
+                          color: pil ? Colors.white : Colors.black54,
+                        )),
                   ),
                 ]),
               ),
@@ -851,9 +881,10 @@ class _LokasiState extends State<LokasiPage>
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Row(children: [
               Expanded(
-                  child: Text(judul,
-                      style: const TextStyle(
-                          fontSize: 13, fontWeight: FontWeight.w700))),
+                child: Text(judul,
+                    style: const TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.w700)),
+              ),
               Text(ikon, style: const TextStyle(fontSize: 30)),
             ]),
           ),
@@ -874,16 +905,17 @@ class _LokasiState extends State<LokasiPage>
             const SizedBox(width: 12),
             Expanded(
               child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(t['n'],
-                        style: const TextStyle(
-                            fontSize: 14, fontWeight: FontWeight.w800)),
-                    Text(t['a'] ?? 'Alamat belum disimpan',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 11)),
-                  ]),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(t['n'],
+                      style: const TextStyle(
+                          fontSize: 14, fontWeight: FontWeight.w800)),
+                  Text(t['a'] ?? 'Alamat belum disimpan',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 11)),
+                ],
+              ),
             ),
             tombol(Icons.edit_outlined, () => bukaTempat(setState, i)),
           ]),
@@ -907,8 +939,9 @@ class _LokasiState extends State<LokasiPage>
           ),
           const SizedBox(width: 8),
           SizedBox(
-              width: 44,
-              child: Text(pukul(a), style: const TextStyle(fontSize: 12))),
+            width: 44,
+            child: Text(pukul(a), style: const TextStyle(fontSize: 12)),
+          ),
           Expanded(
             child: GestureDetector(
               onTap: () => bukaPeta(r['lat'], r['lng']),
@@ -917,15 +950,17 @@ class _LokasiState extends State<LokasiPage>
                 decoration: BoxDecoration(
                     color: _abu, borderRadius: BorderRadius.circular(16)),
                 child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(r['a'] ?? '', style: const TextStyle(fontSize: 12)),
-                      const SizedBox(height: 6),
-                      Text(
-                          '${pukul(a)}-${pukul(b)} | ${lama(b.difference(a).inMinutes)}',
-                          style: const TextStyle(
-                              fontSize: 11, color: Colors.black54)),
-                    ]),
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(r['a'] ?? '', style: const TextStyle(fontSize: 12)),
+                    const SizedBox(height: 6),
+                    Text(
+                      '${pukul(a)}-${pukul(b)} | ${lama(b.difference(a).inMinutes)}',
+                      style: const TextStyle(
+                          fontSize: 11, color: Colors.black54),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -943,222 +978,227 @@ class _LokasiState extends State<LokasiPage>
     final list = tempat;
     final aktif = [
       list.any((x) => x['on'] == true),
-      data['cepatOn'] == true,
-      data['batOn'] == true,
-      data['dekatOn'] == true,
+      data['cepaton'] == true,
+      data['baton'] == true,
+      data['dekaton'] == true,
     ].where((x) => x).length;
     final sini = diTempat;
     final hariIni = DateUtils.isSameDay(hari, DateTime.now());
-
     return Material(
       color: Colors.white,
       elevation: 10,
       clipBehavior: Clip.antiAlias,
       borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       child: ListView(
-          controller: c,
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
-          children: [
-            Center(
-              child: Container(
-                width: 44,
-                height: 5,
-                margin: const EdgeInsets.only(bottom: 14),
-                decoration: BoxDecoration(
-                    color: Colors.black12,
-                    borderRadius: BorderRadius.circular(5)),
+        controller: c,
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+        children: [
+          Center(
+            child: Container(
+              width: 44,
+              height: 5,
+              margin: const EdgeInsets.only(bottom: 14),
+              decoration: BoxDecoration(
+                  color: Colors.black12,
+                  borderRadius: BorderRadius.circular(5)),
+            ),
+          ),
+          Row(children: [
+            avatar(22),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(namaku,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontSize: 16, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 3),
+                  GestureDetector(
+                    onTap: segarkan,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                          color: const Color(0xFFEFF6FF),
+                          borderRadius: BorderRadius.circular(20)),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        _ikonCuaca(),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            '$cuaca | ${TimeOfDay.now().format(context)}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                fontSize: 11, color: Color(0xFF6B7280)),
+                          ),
+                        ),
+                      ]),
+                    ),
+                  ),
+                ],
               ),
             ),
-            Row(children: [
-              avatar(22),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(namaku,
-                          maxLines: 1,
+            tombol(Icons.refresh_rounded, segarkan),
+          ]),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              info(ikonHp(22), lalu),
+              info(ikonBaterai(22, baterai ?? 100, mengisi),
+                  '${baterai ?? '--'}%'),
+              info(ikonSinyal(22, online), sinyal),
+            ],
+          ),
+          const SizedBox(height: 14),
+          GestureDetector(
+            onTap: tekanAlamat,
+            child: Container(
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                  color: _abu, borderRadius: BorderRadius.circular(18)),
+              child: CustomPaint(
+                painter: _Motif(),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(children: [
+                    const Icon(Icons.location_on_rounded,
+                        color: ungu, size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(alamat,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                              fontSize: 16, fontWeight: FontWeight.w800)),
-                      const SizedBox(height: 3),
-                      GestureDetector(
-                        onTap: segarkan,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(
-                              color: const Color(0xFFEFF6FF),
-                              borderRadius: BorderRadius.circular(20)),
-                          child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            const Icon(Icons.wb_cloudy_rounded,
-                                size: 14, color: Color(0xFF4FB3F6)),
-                            const SizedBox(width: 4),
-                            Flexible(
-                              child: Text(
-                                  '$cuaca | ${TimeOfDay.now().format(context)}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                      fontSize: 11, color: Color(0xFF6B7280))),
-                            ),
-                          ]),
-                        ),
-                      ),
-                    ]),
-              ),
-              tombol(Icons.refresh_rounded, segarkan),
-            ]),
-            const SizedBox(height: 12),
-            Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  info(ikonHp(22), lalu),
-                  info(ikonBaterai(22, baterai ?? 100, mengisi),
-                      '${baterai ?? '--'}%'),
-                  info(ikonSinyal(22, online), sinyal),
-                ]),
-            const SizedBox(height: 14),
-            GestureDetector(
-              onTap: tekanAlamat,
-              child: Container(
-                clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(
-                    color: _abu, borderRadius: BorderRadius.circular(18)),
-                child: CustomPaint(
-                  painter: _Motif(),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Row(children: [
-                      const Icon(Icons.location_on_rounded,
-                          color: ungu, size: 20),
-                      const SizedBox(width: 8),
-                      Expanded(
-                          child: Text(alamat,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                  fontSize: 12, color: Color(0xFF4B5563)))),
-                      const SizedBox(width: 10),
-                      tombol(Icons.add_rounded, () => bukaTempat(setState)),
-                    ]),
-                  ),
+                              fontSize: 12, color: Color(0xFF4B5563))),
+                    ),
+                    const SizedBox(width: 10),
+                    tombol(Icons.add_rounded, () => bukaTempat(setState)),
+                  ]),
                 ),
               ),
             ),
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                  color: const Color(0xFFFFF0F5),
-                  borderRadius: BorderRadius.circular(22)),
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(children: [
-                      const Text('Perlindungan aman',
-                          style: TextStyle(
-                              fontSize: 15, fontWeight: FontWeight.w800)),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                            color: const Color(0xFFF1ECFF),
-                            borderRadius: BorderRadius.circular(8)),
-                        child: Text('$aktif/4 Aktif',
-                            style: const TextStyle(
-                                fontSize: 11,
-                                color: ungu,
-                                fontWeight: FontWeight.w700)),
-                      ),
-                      const Spacer(),
-                      tombol(Icons.notifications_none_rounded, kustom),
-                    ]),
-                    if (sini != null)
-                      Text(
-                          'Di ${sini['n']}, ${tinggal.toLowerCase()} | ${TimeOfDay.now().format(context)}',
-                          style: const TextStyle(fontSize: 12)),
-                    const SizedBox(height: 12),
-                    Row(children: [
-                      kotakKecil(emoji('🏠'), 'Tempat',
-                          'Pengaturan ${list.length}', peringatanTempat),
-                      kotakKecil(
-                          emoji('🚗'),
-                          'Kecepatan',
-                          data['cepatOn'] == true
-                              ? '${angka('cepat', 100).round()} km/h'
-                              : 'Atur',
-                          kecepatan,
-                          pil: data['cepatOn'] != true),
-                      kotakKecil(
-                          ikonBaterai(28, baterai ?? 100, mengisi),
-                          'Baterai',
-                          data['batOn'] == true ? 'Memungkinkan' : 'Atur',
-                          kustom,
-                          pil: data['batOn'] != true),
-                      kotakKecil(emoji('💗'), 'Terdekat',
-                          '${angka('dekat', 300).round()} m', terdekat),
-                    ]),
-                    Center(
-                      child: TextButton(
-                          onPressed: kustom,
-                          child: const Text('Kustomisasi Perlindungan >',
-                              style: TextStyle(color: ungu, fontSize: 13))),
-                    ),
-                  ]),
-            ),
-            const SizedBox(height: 10),
-            GridView.count(
-              crossAxisCount: 2,
-              childAspectRatio: 2.3,
-              mainAxisSpacing: 10,
-              crossAxisSpacing: 10,
-              shrinkWrap: true,
-              padding: EdgeInsets.zero,
-              physics: const NeverScrollableScrollPhysics(),
+          ),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+                color: const Color(0xFFFFF0F5),
+                borderRadius: BorderRadius.circular(22)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                kotak(const Color(0xFFFEF9C3), '🔎', 'Tampilan Jalan',
-                    tampilanJalan),
-                kotak(const Color(0xFFEDE9FE), '🗺', 'Sejarah sepanjang hari',
-                    () {
-                  setState(() => hari = DateTime.now());
-                  pesan('Riwayat hari ini ada di bawah');
-                }),
-                kotak(const Color(0xFFE0F2FE), '🌙', 'Laporan tidur', tidur),
-                kotak(const Color(0xFFDCFCE7), '📗', 'Laporan harian', segera),
+                Row(children: [
+                  const Text('Perlindungan aman',
+                      style: TextStyle(
+                          fontSize: 15, fontWeight: FontWeight.w800)),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                        color: const Color(0xFFF1ECFF),
+                        borderRadius: BorderRadius.circular(8)),
+                    child: Text('$aktif/4 Aktif',
+                        style: const TextStyle(
+                            fontSize: 11,
+                            color: ungu,
+                            fontWeight: FontWeight.w700)),
+                  ),
+                  const Spacer(),
+                  tombol(Icons.notifications_none_rounded, kustom),
+                ]),
+                if (sini != null)
+                  Text(
+                      'Di ${sini['n']}, ${tinggal.toLowerCase()} | ${TimeOfDay.now().format(context)}',
+                      style: const TextStyle(fontSize: 12)),
+                const SizedBox(height: 12),
+                Row(children: [
+                  kotakKecil(emoji('📍'), 'Tempat',
+                      'Pengaturan ${list.length}', peringatanTempat),
+                  kotakKecil(
+                      emoji('🚗'),
+                      'Kecepatan',
+                      data['cepaton'] == true
+                          ? '${angka('cepat', 100).round()} km/h'
+                          : 'Atur',
+                      kecepatan,
+                      pil: data['cepaton'] != true),
+                  kotakKecil(
+                      ikonBaterai(28, baterai ?? 100, mengisi),
+                      'Baterai',
+                      data['baton'] == true ? 'Memungkinkan' : 'Atur',
+                      kustom,
+                      pil: data['baton'] != true),
+                  kotakKecil(emoji('📏'), 'Terdekat',
+                      '${angka('dekat', 300).round()} m', terdekat),
+                ]),
+                Center(
+                  child: TextButton(
+                    onPressed: kustom,
+                    child: const Text('Kustomisasi Perlindungan >',
+                        style: TextStyle(color: ungu, fontSize: 13)),
+                  ),
+                ),
               ],
             ),
-            const SizedBox(height: 16),
-            for (var i = 0; i < list.length; i++) kartuTempat(list[i], i),
-            Row(children: [
-              const Expanded(
-                child: Text('Riwayat Lokasi',
-                    style:
-                        TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-              ),
-              tombol(Icons.filter_alt_outlined, () async {
-                final d = await showDatePicker(
-                    context: context,
-                    initialDate: hari,
-                    firstDate: DateTime(2025, 12, 1),
-                    lastDate: DateTime.now());
-                if (d != null && mounted) setState(() => hari = d);
+          ),
+          const SizedBox(height: 10),
+          GridView.count(
+            crossAxisCount: 2,
+            childAspectRatio: 2.3,
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            shrinkWrap: true,
+            padding: EdgeInsets.zero,
+            physics: const NeverScrollableScrollPhysics(),
+            children: [
+              kotak(const Color(0xFFFEF9C3), '🗺️', 'Tampilan Jalan',
+                  tampilanJalan),
+              kotak(const Color(0xFFEDE9FE), '🕘', 'Sejarah sepanjang hari',
+                  () {
+                setState(() => hari = DateTime.now());
+                pesan('Riwayat hari ini ada di bawah');
               }),
-            ]),
-            Container(
-              margin: const EdgeInsets.symmetric(vertical: 12),
-              padding: const EdgeInsets.all(10),
-              width: double.infinity,
-              decoration: BoxDecoration(
-                  color: const Color(0xFFF1ECFF),
-                  borderRadius: BorderRadius.circular(12)),
-              child: Text(
-                  '• ${hari.day} ${_bulan[hari.month - 1]}${hariIni ? ' Hari ini' : ''}',
-                  style: const TextStyle(color: ungu, fontSize: 13)),
+              kotak(const Color(0xFFE0F2FE), '😴', 'Laporan tidur', tidur),
+              kotak(const Color(0xFFDCFCE7), '📊', 'Laporan harian', segera),
+            ],
+          ),
+          const SizedBox(height: 16),
+          for (var i = 0; i < list.length; i++) kartuTempat(list[i], i),
+          Row(children: [
+            const Expanded(
+              child: Text('Riwayat Lokasi',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
             ),
-            ...daftarRiwayat(),
+            tombol(Icons.filter_alt_outlined, () async {
+              final d = await showDatePicker(
+                  context: context,
+                  initialDate: hari,
+                  firstDate: DateTime(2025, 12, 1),
+                  lastDate: DateTime.now());
+              if (d != null && mounted) setState(() => hari = d);
+            }),
           ]),
+          Container(
+            margin: const EdgeInsets.symmetric(vertical: 12),
+            padding: const EdgeInsets.all(10),
+            width: double.infinity,
+            decoration: BoxDecoration(
+                color: const Color(0xFFF1ECFF),
+                borderRadius: BorderRadius.circular(12)),
+            child: Text(
+              '${hari.day} ${_bulan[hari.month - 1]}${hariIni ? ' Hari ini' : ''}',
+              style: const TextStyle(color: ungu, fontSize: 13),
+            ),
+          ),
+          ...daftarRiwayat(),
+        ],
+      ),
     );
   }
 
@@ -1216,6 +1256,17 @@ class _LokasiState extends State<LokasiPage>
                     strokeWidth: 2,
                   ),
               },
+            ),
+          ),
+          // Lapisan Animasi Cuaca Real-Time di atas peta
+          Positioned.fill(
+            child: IgnorePointer(
+              child: AnimatedBuilder(
+                animation: denyut,
+                builder: (_, __) => CustomPaint(
+                  painter: _EfekCuaca(kodeCuaca, denyut.value),
+                ),
+              ),
             ),
           ),
           if (titik != null)
@@ -1279,10 +1330,11 @@ class _LokasiState extends State<LokasiPage>
               return false;
             },
             child: DraggableScrollableSheet(
-                initialChildSize: 0.45,
-                minChildSize: 0.25,
-                maxChildSize: 1 - (atas + 56) / badan,
-                builder: (_, c) => panel(c)),
+              initialChildSize: 0.45,
+              minChildSize: 0.25,
+              maxChildSize: 1 - (atas + 56) / badan,
+              builder: (_, c) => panel(c),
+            ),
           ),
           ValueListenableBuilder<double>(
             valueListenable: tinggi,
@@ -1299,14 +1351,15 @@ class _LokasiState extends State<LokasiPage>
                       child: Row(children: [
                         const BackButton(),
                         const Expanded(
-                            child: Text('Lokasi',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.w800))),
+                          child: Text('Lokasi',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                  fontSize: 17, fontWeight: FontWeight.w800)),
+                        ),
                         IconButton(
-                            onPressed: kustom,
-                            icon: const Icon(Icons.notifications_none_rounded)),
+                          onPressed: kustom,
+                          icon: const Icon(Icons.notifications_none_rounded),
+                        ),
                       ]),
                     ),
                   ),
@@ -1351,4 +1404,75 @@ class _Busur extends CustomPainter {
 
   @override
   bool shouldRepaint(_Busur lama) => lama.isi != isi;
+}
+
+class _EfekCuaca extends CustomPainter {
+  final int kode;
+  final double t;
+
+  _EfekCuaca(this.kode, this.t);
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    final areaTinggi = s.height * 0.55;
+
+    if (kode == 0) {
+      // Cerah: cahaya matahari berdenyut halus
+      final pulse = 0.5 + 0.5 * math.sin(t * math.pi * 2);
+      final center = Offset(s.width * 0.85, areaTinggi * 0.18);
+      final r = 90.0 + pulse * 18.0;
+      final paint = Paint()
+        ..shader = RadialGradient(
+          colors: [
+            const Color(0xFFFDE68A).withValues(alpha: 0.32 + pulse * 0.1),
+            const Color(0xFFFDE68A).withValues(alpha: 0.0),
+          ],
+        ).createShader(Rect.fromCircle(center: center, radius: r));
+      canvas.drawCircle(center, r, paint);
+      return;
+    }
+
+    if (kode <= 48) {
+      // Berawan / Berkabut: awan tipis melayang pelan
+      final awanPaint = Paint()
+        ..color = Colors.white.withValues(alpha: kode <= 3 ? 0.35 : 0.48);
+      for (var i = 0; i < 3; i++) {
+        final base = (t + i * 0.34) % 1.0;
+        final x = -90.0 + base * (s.width + 180.0);
+        final y = 36.0 + (i * 42.0);
+        canvas.drawOval(
+            Rect.fromCenter(center: Offset(x, y), width: 110, height: 34),
+            awanPaint);
+        canvas.drawOval(
+            Rect.fromCenter(center: Offset(x + 28, y - 10), width: 64, height: 28),
+            awanPaint);
+      }
+      return;
+    }
+
+    // Hujan / Gerimis / Badai Petir
+    final hujanPaint = Paint()
+      ..color = const Color(0xFF3B82F6).withValues(alpha: 0.32)
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round;
+
+    for (var i = 0; i < 24; i++) {
+      final seedX = ((i * 53) % 100) / 100.0;
+      final speed = 1.0 + (i % 3) * 0.25;
+      final yNorm = (t * speed + (i * 0.17)) % 1.0;
+      final x = seedX * s.width - yNorm * 22.0;
+      final y = yNorm * areaTinggi;
+      canvas.drawLine(Offset(x, y), Offset(x - 6, y + 16), hujanPaint);
+    }
+
+    if (kode >= 95 && t > 0.92) {
+      canvas.drawRect(
+        Rect.fromLTWH(0, 0, s.width, areaTinggi),
+        Paint()..color = Colors.white.withValues(alpha: 0.22),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_EfekCuaca lama) => lama.t != t || lama.kode != kode;
 }
