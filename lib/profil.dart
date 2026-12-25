@@ -37,7 +37,11 @@ class _ProfilPageState extends State<ProfilPage> {
       prefs = p;
       jadian = DateTime.tryParse(p.getString('jadian') ?? '') ?? jadian;
       profil = Map<String, dynamic>.from(jsonDecode(p.getString('profil') ?? '{}'));
-      penting = List>.from(jsonDecode(p.getString('penting') ?? '[]'));
+      penting = List>.from(
+  (jsonDecode(p.getString('penting') ?? '[]') as List)
+      .map((e) => Map<String, dynamic>.from(e)),
+);
+
       missu = p.getInt('missu') ?? 0;
       petXp = p.getInt('pet_xp') ?? 0;
       ceritaCount = daftarMomen.length;
