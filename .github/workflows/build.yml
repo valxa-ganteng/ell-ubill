@@ -86,7 +86,7 @@ jobs:
         run: |
           APKSIGNER=$(ls $ANDROID_HOME/build-tools/*/apksigner | sort -V | tail -n 1)
           $APKSIGNER sign --ks ell-ubill.jks --ks-key-alias ellubill --ks-pass env:SANDI --key-pass env:SANDI --out ell-ubill.apk build/app/outputs/flutter-apk/app-release.apk
-          $APKSIGNER verify ell-ubill.apk
+          $APKSIGNER verify --print-certs ell-ubill.apk
       - uses: actions/upload-artifact@v4
         with:
           name: ell-ubill-apk
