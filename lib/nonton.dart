@@ -426,6 +426,10 @@ class NontonPage extends StatefulWidget {
 class _NontonPageState extends State<NontonPage> {
   String namaA = 'Ell';
   String namaP = 'Ubill';
+  String fotoA = '';
+  String fotoP = '';
+  String catatan = 'Lagi kangen nonton bareng malam ini';
+  bool rayAktif = true;
   String cari = '';
   bool bukaBanner = false;
   CollectionReference<Map<String, dynamic>>? _riwayat;
