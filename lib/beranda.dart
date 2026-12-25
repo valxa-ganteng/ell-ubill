@@ -6,6 +6,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'setelan.dart';
 
 class BerandaPage extends StatefulWidget {
   final DateTime jadian;
@@ -31,6 +32,7 @@ class BerandaPage extends StatefulWidget {
 
 class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMixin {
   final map = MapController();
+  final panel = ValueNotifier<double>(0.3);
   late final AnimationController gerak =
       AnimationController(vsync: this, duration: const Duration(seconds: 9));
   StreamSubscription<Position>? aliran;
@@ -54,6 +56,7 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
   void dispose() {
     aliran?.cancel();
     gerak.dispose();
+    panel.dispose();
     super.dispose();
   }
 
@@ -216,30 +219,24 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
         ]),
       ]));
 
-  void setelan() => lembar((ubah) => Column(children: [
-        SwitchListTile(
-          title: const Text('Tampilkan lokasiku'),
-          value: aktif,
-          onChanged: (v) async {
+  Future<void> setelan() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SetelanPage(
+          ubahLokasi: (v) async {
             if (v) {
               await mulai();
             } else {
               matikan();
             }
-            if (mounted) {
-              Navigator.pop(context);
-            }
           },
+          ubahTanggal: () => widget.onTanggal(),
         ),
-        ListTile(
-          leading: const Icon(Icons.event_outlined),
-          title: const Text('Ubah tanggal jadian'),
-          onTap: () {
-            Navigator.pop(context);
-            widget.onTanggal();
-          },
-        ),
-      ]));
+      ),
+    );
+    if (mounted) await muat();
+  }
 
   Widget bulat(IconData ikon, VoidCallback aksi) => Material(
         color: Colors.white,
@@ -315,7 +312,7 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
   Widget build(BuildContext context) {
     if (prefs == null) return const Center(child: CircularProgressIndicator());
     return LayoutBuilder(builder: (_, ukuran) {
-      final bawah = ukuran.maxHeight * 0.28 + 12;
+      final kecil = 28 / ukuran.maxHeight;
       return Stack(children: [
         FlutterMap(
           mapController: map,
@@ -392,67 +389,89 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
                   ),
                 ),
               ),
-              bulat(Icons.notifications_none_rounded, () => pesan('Notifikasi segera hadir')),
+              const SizedBox(width: 48),
             ]),
           ),
         ),
-        Positioned(
-          right: 12,
-          bottom: bawah,
-          child: Column(children: [
-            bulat(Icons.my_location_rounded, keSaya),
-            const SizedBox(height: 10),
-            bulat(Icons.layers_outlined, lapisan),
-          ]),
-        ),
-        Positioned(
-          left: 12,
-          bottom: bawah,
-          child: GestureDetector(
-            onTap: widget.onMain,
-            child: const Text('🐱', style: TextStyle(fontSize: 52)),
-          ),
-        ),
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: bawah - 12,
-          child: Center(
-            child: Text(satelit ? '© Esri' : '© OpenStreetMap',
-                style: TextStyle(fontSize: 10, color: satelit ? Colors.white : Colors.black54)),
-          ),
-        ),
-        DraggableScrollableSheet(
-          initialChildSize: 0.28,
-          minChildSize: 0.12,
-          maxChildSize: 0.6,
-          builder: (_, gulung) => Material(
-            color: Colors.white,
-            elevation: 10,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-            child: ListView(
-              controller: gulung,
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 16),
-              children: [
-                Center(
-                  child: Container(
-                    width: 44,
-                    height: 5,
-                    decoration: BoxDecoration(
-                        color: Colors.black12, borderRadius: BorderRadius.circular(3)),
+        ValueListenableBuilder<double>(
+          valueListenable: panel,
+          builder: (_, besar, __) {
+            final bawah = ukuran.maxHeight * besar;
+            return Positioned.fill(
+              child: Stack(children: [
+                if (besar < 0.5) ...[
+                  Positioned(
+                    right: 12,
+                    bottom: bawah + 16,
+                    child: Column(children: [
+                      bulat(Icons.my_location_rounded, keSaya),
+                      const SizedBox(height: 10),
+                      bulat(Icons.layers_outlined, lapisan),
+                    ]),
                   ),
-                ),
-                const SizedBox(height: 10),
-                Row(children: [
-                  kotak('📍', 'Lokasi', const Color(0xFFDDF0FF), widget.onLokasi),
-                  kotak('📸', 'Momen', const Color(0xFFEBE4FF), widget.onMomen),
-                  kotak('🎮', 'Main', const Color(0xFFFFE3EC), widget.onMain),
-                ]),
-                const SizedBox(height: 8),
-                baris(Icons.volunteer_activism_outlined, 'Kangen ${widget.missu}', widget.onKangen),
-                baris(Icons.add_reaction_outlined, widget.mood, widget.onMomen),
-                baris(Icons.event_outlined, widget.terdekat, widget.onPenting),
-              ],
+                  Positioned(
+                    left: 12,
+                    bottom: bawah + 16,
+                    child: GestureDetector(
+                      onTap: widget.onMain,
+                      child: const Text('🐱', style: TextStyle(fontSize: 52)),
+                    ),
+                  ),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: bawah + 2,
+                    child: Center(
+                      child: Text(satelit ? '© Esri' : '© OpenStreetMap',
+                          style: TextStyle(
+                              fontSize: 10, color: satelit ? Colors.white : Colors.black54)),
+                    ),
+                  ),
+                ],
+              ]),
+            );
+          },
+        ),
+        NotificationListener<DraggableScrollableNotification>(
+          onNotification: (n) {
+            panel.value = n.extent;
+            return false;
+          },
+          child: DraggableScrollableSheet(
+            initialChildSize: 0.3,
+            minChildSize: kecil,
+            maxChildSize: 0.85,
+            snap: true,
+            snapSizes: const [0.3],
+            builder: (_, gulung) => Material(
+              color: Colors.white,
+              elevation: 10,
+              clipBehavior: Clip.antiAlias,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+              child: ListView(
+                controller: gulung,
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 16),
+                children: [
+                  Center(
+                    child: Container(
+                      width: 44,
+                      height: 5,
+                      decoration: BoxDecoration(
+                          color: Colors.black12, borderRadius: BorderRadius.circular(3)),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(children: [
+                    kotak('📍', 'Lokasi', const Color(0xFFDDF0FF), widget.onLokasi),
+                    kotak('📸', 'Momen', const Color(0xFFEBE4FF), widget.onMomen),
+                    kotak('🎮', 'Main', const Color(0xFFFFE3EC), widget.onMain),
+                  ]),
+                  const SizedBox(height: 8),
+                  baris(Icons.volunteer_activism_outlined, 'Kangen ${widget.missu}', widget.onKangen),
+                  baris(Icons.add_reaction_outlined, widget.mood, widget.onMomen),
+                  baris(Icons.event_outlined, widget.terdekat, widget.onPenting),
+                ],
+              ),
             ),
           ),
         ),
