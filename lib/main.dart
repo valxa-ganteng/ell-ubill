@@ -34,6 +34,35 @@ void main() => runApp(MaterialApp(
 
 const abu = Color(0xFFF6F6F6);
 
+/// Membaca string JSON menjadi Map. Kosong, null, rusak, atau bukan Map
+/// menghasilkan Map kosong supaya aplikasi tidak crash.
+Map<String, dynamic> bacaMap(String? raw) {
+  if (raw == null || raw.isEmpty) return {};
+  try {
+    final v = jsonDecode(raw);
+    return v is Map ? Map<String, dynamic>.from(v) : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+/// Membaca daftar tanggal penting. Hanya entri yang punya tanggal valid
+/// yang dipakai, supaya tidak ada parse yang crash di halaman lain.
+List<Map<String, dynamic>> bacaTanggal(String? raw) {
+  if (raw == null || raw.isEmpty) return [];
+  try {
+    final v = jsonDecode(raw);
+    if (v is! List) return [];
+    return v
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .where((e) => DateTime.tryParse((e['t'] ?? '').toString()) != null)
+        .toList();
+  } catch (_) {
+    return [];
+  }
+}
+
 Widget peta(String teks, [double? tinggi]) => Container(
       height: tinggi,
       width: double.infinity,
@@ -98,12 +127,20 @@ class _HomeState extends State<Home> {
   Future<void> muat() async {
     final p = await SharedPreferences.getInstance();
     if (!mounted) return;
+
+    // Parsing dilakukan sebelum setState supaya data rusak tidak
+    // menghentikan setState di tengah jalan.
+    final profilBaru = bacaMap(p.getString('profil'));
+    final momenBaru = bacaMap(p.getString('momen'));
+    final pentingBaru = bacaTanggal(p.getString('penting'));
+    final jadianBaru = DateTime.tryParse(p.getString('jadian') ?? '') ?? jadian;
+
     setState(() {
       prefs = p;
-      jadian = DateTime.tryParse(p.getString('jadian') ?? '') ?? jadian;
-      profil = Map<String, dynamic>.from(jsonDecode(p.getString('profil') ?? '{}'));
-      momenData = Map<String, dynamic>.from(jsonDecode(p.getString('momen') ?? '{}'));
-      penting = List<Map<String, dynamic>>.from(jsonDecode(p.getString('penting') ?? '[]'));
+      jadian = jadianBaru;
+      profil = profilBaru;
+      momenData = momenBaru;
+      penting = pentingBaru;
       missu = p.getInt('missu') ?? 0;
     });
   }
@@ -114,8 +151,15 @@ class _HomeState extends State<Home> {
   }
 
   Future<void> pilihTanggal() async {
+    final now = DateTime.now();
+    // initialDate harus berada di dalam rentang firstDate..lastDate,
+    // kalau tidak showDatePicker akan assert/crash.
+    var awal = jadian;
+    if (awal.isBefore(DateTime(2000))) awal = DateTime(2000);
+    if (awal.isAfter(now)) awal = now;
+
     final d = await showDatePicker(
-        context: context, initialDate: jadian, firstDate: DateTime(2000), lastDate: DateTime.now());
+        context: context, initialDate: awal, firstDate: DateTime(2000), lastDate: now);
     if (d != null) ubah(() => jadian = d);
   }
 
@@ -137,9 +181,9 @@ class _HomeState extends State<Home> {
   }
 
   String get mood {
-    final s = momenData['status'] as Map?;
-    if (s == null ||
-        DateTime.now().difference(DateTime.parse(s['w'] as String)).inHours >= 24) {
+    final s = momenData['status'];
+    final w = s is Map ? DateTime.tryParse((s['w'] ?? '').toString()) : null;
+    if (s is! Map || w == null || DateTime.now().difference(w).inHours >= 24) {
       return 'Mood kamu?';
     }
     return '${s['e']} ${s['t']}';
@@ -148,12 +192,14 @@ class _HomeState extends State<Home> {
   String get terdekat {
     final semua = <MapEntry<String, int>>[MapEntry('Anniversary', sisaHari(jadian))];
     for (final (id, awal) in [('a_', 'aku'), ('p_', 'pasangan')]) {
-      final t = DateTime.tryParse((profil['${id}lahir'] ?? '') as String);
-      final nama = (profil['${id}nama'] ?? '') as String;
+      final t = DateTime.tryParse((profil['${id}lahir'] ?? '').toString());
+      final nama = (profil['${id}nama'] ?? '').toString();
       if (t != null) semua.add(MapEntry('Ultah ${nama.isEmpty ? awal : nama}', sisaHari(t)));
     }
     for (final p in penting) {
-      semua.add(MapEntry(p['n'] as String, sisaHari(DateTime.parse(p['t'] as String))));
+      final t = DateTime.tryParse((p['t'] ?? '').toString());
+      if (t == null) continue;
+      semua.add(MapEntry((p['n'] ?? 'Tanggal penting').toString(), sisaHari(t)));
     }
     semua.sort((a, b) => a.value.compareTo(b.value));
     return '${semua.first.key}: ${teksSisa(semua.first.value)}';
@@ -218,9 +264,10 @@ class _TanggalState extends State<TanggalPage> {
   Future<void> muat() async {
     final p = await SharedPreferences.getInstance();
     if (!mounted) return;
+    final daftarBaru = bacaTanggal(p.getString('penting'));
     setState(() {
       prefs = p;
-      daftar = List<Map<String, dynamic>>.from(jsonDecode(p.getString('penting') ?? '[]'));
+      daftar = daftarBaru;
     });
   }
 
@@ -265,8 +312,9 @@ class _TanggalState extends State<TanggalPage> {
                     color: abu,
                     child: ListTile(
                       leading: const Icon(Icons.event_outlined),
-                      title: Text(p['n'] as String),
-                      subtitle: Text(teksSisa(sisaHari(DateTime.parse(p['t'] as String)))),
+                      title: Text((p['n'] ?? '').toString()),
+                      subtitle: Text(teksSisa(sisaHari(
+                          DateTime.tryParse((p['t'] ?? '').toString()) ?? DateTime.now()))),
                       trailing: IconButton(
                         icon: const Icon(Icons.delete_outline_rounded),
                         onPressed: () {
