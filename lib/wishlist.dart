@@ -411,10 +411,11 @@ double? _lngW(Map<String, dynamic> w) => w['lng'] is num ? (w['lng'] as num).toD
 // ------------------------------------------------------------------ Widget kecil
 
 Widget _bintangBaris(int nilai, {double ukuran = 16, Function(int)? pilih}) {
+  final panggil = pilih;
   return Row(mainAxisSize: MainAxisSize.min, children: [
     for (var i = 1; i <= 5; i++)
       GestureDetector(
-        onTap: pilih == null ? null : () => pilih(i),
+        onTap: panggil == null ? null : () => panggil(i),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 1),
           child: Icon(
