@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'lokasi.dart';
+import 'main_game.dart';
 import 'momen.dart';
 import 'profil.dart';
 import 'wishlist.dart';
@@ -60,12 +61,6 @@ Widget tombol(IconData ikon, String teks, [VoidCallback? aksi]) => Expanded(
           ),
         ),
       ),
-    );
-
-Widget baris(IconData ikon, String judul, [String isi = 'Segera hadir']) => Card(
-      elevation: 0,
-      color: abu,
-      child: ListTile(leading: Icon(ikon), title: Text(judul), subtitle: Text(isi)),
     );
 
 int sisaHari(DateTime t) {
@@ -135,16 +130,11 @@ class _HomeState extends State<Home> {
     await muat();
   }
 
-  void buka(String judul, List<Widget> isi) => ke(Scaffold(
-        appBar: AppBar(title: Text(judul)),
-        body: ListView(padding: const EdgeInsets.all(16), children: isi),
-      ));
-
   void lokasi() => ke(const LokasiPage());
 
   void momen() => ke(const MomenPage());
 
-  void main_() => buka('Main', [baris(Icons.sports_esports_outlined, 'Permainan')]);
+  void main_() => ke(const PetPage());
 
   void kangen() {
     setState(() => missu++);
