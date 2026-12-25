@@ -1690,7 +1690,7 @@ class _PemilihPlatformState extends State<PemilihPlatformPage> {
     );
     if (!mounted) return;
     setState(() => memuat = false);
-    if (hasil != null && widget.dariRuang) Navigator.pop(hasil);
+    if (hasil != null && widget.dariRuang) Navigator.pop(context, hasil);
   }
 
   void _lanjut() {
@@ -1699,7 +1699,7 @@ class _PemilihPlatformState extends State<PemilihPlatformPage> {
         _toastDi(context, 'Belum ada video dipilih');
         return;
       }
-      Navigator.pop(terakhir);
+      Navigator.pop(context, terakhir);
       return;
     }
     Navigator.pushAndRemoveUntil(
@@ -1858,7 +1858,7 @@ class _PlatformPageState extends State<_PlatformPage> {
     await prefs.setString('ntn_videoTerakhir', jsonEncode(v.keJson()));
     if (!mounted) return;
     if (widget.dariRuang) {
-      Navigator.pop(v);
+      Navigator.pop(context, v);
     } else {
       Navigator.pushAndRemoveUntil(
         context,
@@ -2641,7 +2641,11 @@ class _RuangNontonState extends State<RuangNontonPage> {
                     min: 0,
                     max: (d > 0 ? d : 1).toDouble(),
                     activeColor: Colors.white,
-                    inactiveTrackColor: Colors.white.withValues(alpha: 0.3),
+                    trackColor: WidgetStateProperty.resolveWith(
+                        (states) => states.contains(WidgetState.selected)
+                            ? Colors.white
+                            : Colors.white.withValues(alpha: 0.3),
+                    ),
                     thumbColor: Colors.white,
                     onChanged: d > 0
                         ? (v) => setState(() => posisi = v.round())
@@ -2739,7 +2743,8 @@ class _RuangNontonState extends State<RuangNontonPage> {
         ),
         Positioned.fill(
           child: DecoratedBox(
-            decoration: LinearGradient(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [
@@ -2747,6 +2752,7 @@ class _RuangNontonState extends State<RuangNontonPage> {
                 _surface.withValues(alpha: 0.35),
                 _surface.withValues(alpha: 0.85),
               ],
+              ),
             ),
           ),
         ),
@@ -3139,7 +3145,11 @@ class _RuangNontonState extends State<RuangNontonPage> {
                   min: 0,
                   max: 100,
                   activeColor: Colors.white,
-                  inactiveTrackColor: _surfaceBright,
+                  trackColor: WidgetStateProperty.resolveWith(
+                      (states) => states.contains(WidgetState.selected)
+                          ? Colors.white
+                          : _surfaceBright,
+                  ),
                   thumbColor: Colors.white,
                   onChanged: (v) => ubah(() => volume = v),
                 ),
