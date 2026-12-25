@@ -6,6 +6,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'ikon.dart';
 import 'setelan.dart';
 
 class BerandaPage extends StatefulWidget {
@@ -238,11 +239,16 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
     if (mounted) await muat();
   }
 
-  Widget bulat(IconData ikon, VoidCallback aksi) => Material(
+  Widget bulat(Bentuk bentuk, VoidCallback aksi) => Material(
         color: Colors.white,
         shape: const CircleBorder(),
         elevation: 3,
-        child: IconButton(icon: Icon(ikon), onPressed: aksi),
+        shadowColor: Colors.black38,
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: aksi,
+          child: SizedBox(width: 50, height: 50, child: Center(child: IkonPeta(bentuk))),
+        ),
       );
 
   Widget label(String t) => Container(
@@ -279,9 +285,9 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
         ),
       ]);
 
-  Widget kotak(String emoji, String teks, Color warna, VoidCallback aksi) => Expanded(
+  Widget kotak(Widget ikon, String teks, Color warna, VoidCallback aksi) => Expanded(
         child: Padding(
-          padding: const EdgeInsets.all(4),
+          padding: const EdgeInsets.all(5),
           child: Material(
             color: warna,
             borderRadius: BorderRadius.circular(22),
@@ -289,11 +295,11 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
               borderRadius: BorderRadius.circular(22),
               onTap: aksi,
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 16),
+                padding: const EdgeInsets.symmetric(vertical: 18),
                 child: Column(children: [
-                  Text(emoji, style: const TextStyle(fontSize: 30)),
-                  const SizedBox(height: 6),
-                  Text(teks, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  ikon,
+                  const SizedBox(height: 10),
+                  Text(teks, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
                 ]),
               ),
             ),
@@ -358,7 +364,7 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
                   Positioned(
                     left: (i * 67) % ukuran.maxWidth,
                     top: ((gerak.value + i * 0.137) % 1) * ukuran.maxHeight,
-                    child: Text(animasi, style: TextStyle(fontSize: 14.0 + i % 3 * 5)),
+                    child: Text(animasi, style: TextStyle(fontSize: 10.0 + i % 3 * 4)),
                   ),
               ]),
             ),
@@ -367,7 +373,7 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              bulat(Icons.settings_outlined, setelan),
+              bulat(Bentuk.setelan, setelan),
               Expanded(
                 child: Center(
                   child: GestureDetector(
@@ -377,19 +383,23 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(22),
-                        border: Border.all(color: const Color(0xFF7BAE7F), width: 2.5),
+                        border: Border.all(color: const Color(0xFF4CAF64), width: 3),
                         boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 8)],
                       ),
                       child: Column(children: [
-                        const Text('Bersama selama', style: TextStyle(fontSize: 12)),
-                        Text('$hari hari',
-                            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
+                        const Text('Bersama selama', style: TextStyle(fontSize: 14)),
+                        Text.rich(TextSpan(children: [
+                          TextSpan(
+                              text: '$hari',
+                              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
+                          const TextSpan(text: ' hari', style: TextStyle(fontSize: 14)),
+                        ])),
                       ]),
                     ),
                   ),
                 ),
               ),
-              const SizedBox(width: 48),
+              const SizedBox(width: 50),
             ]),
           ),
         ),
@@ -404,18 +414,15 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
                     right: 12,
                     bottom: bawah + 16,
                     child: Column(children: [
-                      bulat(Icons.my_location_rounded, keSaya),
-                      const SizedBox(height: 10),
-                      bulat(Icons.layers_outlined, lapisan),
+                      bulat(Bentuk.posisi, keSaya),
+                      const SizedBox(height: 12),
+                      bulat(Bentuk.lapisan, lapisan),
                     ]),
                   ),
                   Positioned(
-                    left: 12,
+                    left: 14,
                     bottom: bawah + 16,
-                    child: GestureDetector(
-                      onTap: widget.onMain,
-                      child: const Text('🐱', style: TextStyle(fontSize: 52)),
-                    ),
+                    child: GestureDetector(onTap: widget.onMain, child: const IkonPet()),
                   ),
                   Positioned(
                     left: 0,
@@ -462,9 +469,9 @@ class _BerandaState extends State<BerandaPage> with SingleTickerProviderStateMix
                   ),
                   const SizedBox(height: 16),
                   Row(children: [
-                    kotak('📍', 'Lokasi', const Color(0xFFDDF0FF), widget.onLokasi),
-                    kotak('📸', 'Momen', const Color(0xFFEBE4FF), widget.onMomen),
-                    kotak('🎮', 'Main', const Color(0xFFFFE3EC), widget.onMain),
+                    kotak(const IkonLokasi(), 'Lokasi', const Color(0xFFD9F2FF), widget.onLokasi),
+                    kotak(const IkonMomen(), 'Momen', const Color(0xFFE7E9FF), widget.onMomen),
+                    kotak(const IkonMain(), 'Main', const Color(0xFFFFDDF0), widget.onMain),
                   ]),
                   const SizedBox(height: 8),
                   baris(Icons.volunteer_activism_outlined, 'Kangen ${widget.missu}', widget.onKangen),
