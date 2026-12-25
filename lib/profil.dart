@@ -1,303 +1,533 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'main_game.dart';
-import 'momen.dart';
-import 'wishlist.dart';
-
-const _abu = Color(0xFFF6F6F6);
-const _bulan = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-
-String _tgl(DateTime d) => '${d.day} ${_bulan[d.month - 1]} ${d.year}';
+import 'ikon.dart';
+import 'lapisan.dart';
 
 class ProfilPage extends StatefulWidget {
   const ProfilPage({super.key});
+
   @override
-  State<ProfilPage> createState() => _ProfilState();
+  State<ProfilPage> createState() => _ProfilPageState();
 }
 
-class _ProfilState extends State<ProfilPage> {
-  Map<String, dynamic> data = {};
-  Map<String, dynamic> momen = {};
+class _ProfilPageState extends State<ProfilPage> {
   SharedPreferences? prefs;
   DateTime jadian = DateTime(2025, 12, 20);
+  Map<String, dynamic> profil = {};
+  List> penting = [];
   int missu = 0;
+  int petXp = 0;
+  int ceritaCount = 0;
 
   @override
   void initState() {
     super.initState();
-    muat();
+    _muat();
   }
 
-  Future<void> muat() async {
+  Future<void> _muat() async {
     final p = await SharedPreferences.getInstance();
     if (!mounted) return;
+    final momenRaw = p.getString('momen') ?? '{}';
+    final momen = Map<String, dynamic>.from(jsonDecode(momenRaw));
+    final daftarMomen = momen['daftar'] as List? ?? [];
+
     setState(() {
       prefs = p;
-      data = Map<String, dynamic>.from(jsonDecode(p.getString('profil') ?? '{}'));
-      momen = Map<String, dynamic>.from(jsonDecode(p.getString('momen') ?? '{}'));
       jadian = DateTime.tryParse(p.getString('jadian') ?? '') ?? jadian;
+      profil = Map<String, dynamic>.from(jsonDecode(p.getString('profil') ?? '{}'));
+      penting = List>.from(jsonDecode(p.getString('penting') ?? '[]'));
       missu = p.getInt('missu') ?? 0;
+      petXp = p.getInt('pet_xp') ?? 0;
+      ceritaCount = daftarMomen.length;
     });
   }
 
-  List<Map<String, dynamic>> get post =>
-      List<Map<String, dynamic>>.from((momen['post'] ?? []) as List);
-
-  int get hari {
-    final n = DateTime.now();
-    return DateTime.utc(n.year, n.month, n.day)
-            .difference(DateTime.utc(jadian.year, jadian.month, jadian.day))
-            .inDays +
-        1;
+  Future<void> _simpanProfil() async {
+    await prefs?.setString('profil', jsonEncode(profil));
   }
 
-  int get streak {
-    final ada = post.map((p) => (p['w'] as String).substring(0, 10)).toSet();
-    String kunci(DateTime d) => d.toIso8601String().substring(0, 10);
-    final n = DateTime.now();
-    var d = DateTime.utc(n.year, n.month, n.day);
-    if (!ada.contains(kunci(d))) d = d.subtract(const Duration(days: 1));
-    var jumlah = 0;
-    while (ada.contains(kunci(d))) {
-      jumlah++;
-      d = d.subtract(const Duration(days: 1));
-    }
-    return jumlah;
+  int get _hariBersama {
+    final now = DateTime.now();
+    final a = DateTime(jadian.year, jadian.month, jadian.day);
+    final b = DateTime(now.year, now.month, now.day);
+    final diff = b.difference(a).inDays;
+    return diff < 0 ? 0 : diff;
   }
 
-  void info(String judul, String isi) => showDialog(
-        context: context,
-        builder: (c) => AlertDialog(
-          title: Text(judul),
-          content: Text(isi),
-          actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Tutup'))],
-        ),
-      );
+  int get _keintiman => (missu * 2) + (petXp ~/ 10) + (ceritaCount * 5) + (_hariBersama ~/ 3);
 
-  Future<void> buka(Widget halaman) async {
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => halaman));
-    await muat();
+  String _nama(String prefix, String fallback) {
+    final n = (profil['${prefix}nama'] ?? '').toString().trim();
+    return n.isEmpty ? fallback : n;
   }
 
-  Future<void> ceritaBaru() async {
-    final baru = await Navigator.push<Map<String, dynamic>>(
-        context, MaterialPageRoute(builder: (_) => const CeritaPage()));
-    if (baru == null || !mounted) return;
-    await muat();
-    final list = [...post, baru]
-      ..sort((a, b) => (b['w'] as String).compareTo(a['w'] as String));
-    setState(() => momen['post'] = list);
-    await prefs?.setString('momen', jsonEncode(momen));
+  String _formatTanggal(DateTime d) {
+    const bulan = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'
+    ];
+    return '${d.day} ${bulan[d.month - 1]} ${d.year}';
   }
 
-  void kangen() {
-    setState(() => missu++);
-    prefs?.setInt('missu', missu);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(content: Text('Miss U ♥')));
-  }
+  Future<void> _editOrang(String prefix, String label) async {
+    final namaCtrl = TextEditingController(text: (profil['${prefix}nama'] ?? '').toString());
+    DateTime? lahir = DateTime.tryParse((profil['${prefix}lahir'] ?? '').toString());
 
-  Widget orang(String id, String awal) {
-    final nama = (data['${id}nama'] ?? '') as String;
-    return GestureDetector(
-      onTap: () => buka(EditProfil(id: id, judul: awal)),
-      child: Column(children: [
-        ClipOval(
-            child: SizedBox(width: 96, height: 96, child: gambar(data['${id}foto'] as String?))),
-        const SizedBox(height: 8),
-        Text(nama.isEmpty ? awal : nama,
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-      ]),
-    );
-  }
-
-  Widget kotak(IconData ikon, String judul, String nilai, VoidCallback aksi) => Card(
-        elevation: 0,
-        margin: EdgeInsets.zero,
-        color: _abu,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: aksi,
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Icon(ikon, size: 18),
-                const SizedBox(width: 6),
-                Expanded(child: Text(judul, maxLines: 1, overflow: TextOverflow.ellipsis)),
-              ]),
-              const Spacer(),
-              Text(nilai, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
-            ]),
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (c) => StatefulBuilder(
+        builder: (c, setModal) => Padding(
+          padding: EdgeInsets.only(
+            left: 20,
+            right: 20,
+            top: 20,
+            bottom: MediaQuery.of(c).viewInsets.bottom + 24,
           ),
-        ),
-      );
-
-  Widget cerita(Map<String, dynamic> p) {
-    final foto = List<String>.from(p['f'] as List);
-    final teks = (p['t'] ?? '') as String;
-    return Card(
-      elevation: 0,
-      color: _abu,
-      child: ListTile(
-        leading: foto.isEmpty
-            ? const Icon(Icons.auto_stories_outlined)
-            : ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: SizedBox(width: 56, height: 56, child: gambar(foto.first))),
-        title: Text(teks.isEmpty ? '${p['j']}' : teks, maxLines: 2, overflow: TextOverflow.ellipsis),
-        subtitle: Text(_tgl(DateTime.parse(p['w'] as String))),
-        onTap: () => buka(const MomenPage()),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (prefs == null) return const Center(child: CircularProgressIndicator());
-    final list = post;
-    final kisah = list.where((p) => p['j'] == 'Cerita').length;
-    return ListView(padding: const EdgeInsets.all(16), children: [
-      Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-        orang('a_', 'Aku'),
-        const Icon(Icons.favorite_rounded),
-        orang('p_', 'Pasangan'),
-      ]),
-      const SizedBox(height: 20),
-      GridView.count(
-        crossAxisCount: 2,
-        childAspectRatio: 1.7,
-        mainAxisSpacing: 10,
-        crossAxisSpacing: 10,
-        shrinkWrap: true,
-        padding: EdgeInsets.zero,
-        physics: const NeverScrollableScrollPhysics(),
-        children: [
-          kotak(Icons.favorite_outline_rounded, 'Bersama selama', '$hari',
-              () => info('Bersama selama $hari hari', 'Sejak ${_tgl(jadian)}.\nUbah tanggal di tab Kita.')),
-          kotak(Icons.auto_stories_outlined, 'Kisah cinta kalian', '$kisah',
-              () => buka(const MomenPage())),
-          kotak(Icons.pets_outlined, 'Pet', '1', () => buka(const PetPage())),
-          kotak(Icons.volunteer_activism_outlined, 'MissU', '$missu', kangen),
-          kotak(Icons.local_fire_department_outlined, 'Streak Cinta', '$streak',
-              () => info('Streak Cinta', 'Jumlah hari berturut-turut ada momen baru.')),
-        ],
-      ),
-      const Divider(height: 32),
-      const Text('Garis waktu', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-      const SizedBox(height: 12),
-      Card(
-        elevation: 0,
-        color: _abu,
-        child: ListTile(
-          leading: const Icon(Icons.add_rounded),
-          title: const Text('Cerita baru'),
-          onTap: ceritaBaru,
-        ),
-      ),
-      for (final p in list) cerita(p),
-      Card(
-        elevation: 0,
-        color: _abu,
-        child: ListTile(
-          leading: const Icon(Icons.mail_outline_rounded),
-          title: const Text('Awal cerita kita'),
-          subtitle: Text(_tgl(jadian)),
-          onTap: () => info('Awal cerita kita', 'Semua dimulai tanggal ${_tgl(jadian)} ♥'),
-        ),
-      ),
-    ]);
-  }
-}
-
-class EditProfil extends StatefulWidget {
-  final String id;
-  final String judul;
-  const EditProfil({super.key, required this.id, required this.judul});
-  @override
-  State<EditProfil> createState() => _EditState();
-}
-
-class _EditState extends State<EditProfil> {
-  Map<String, dynamic> data = {};
-  SharedPreferences? prefs;
-
-  @override
-  void initState() {
-    super.initState();
-    muat();
-  }
-
-  Future<void> muat() async {
-    final p = await SharedPreferences.getInstance();
-    if (!mounted) return;
-    setState(() {
-      prefs = p;
-      data = Map<String, dynamic>.from(jsonDecode(p.getString('profil') ?? '{}'));
-    });
-  }
-
-  void simpan() {
-    prefs?.setString('profil', jsonEncode(data));
-  }
-
-  Widget isian(String kunci, String label, IconData ikon) => Padding(
-        padding: const EdgeInsets.only(top: 12),
-        child: TextFormField(
-          initialValue: (data[kunci] ?? '') as String,
-          decoration: InputDecoration(
-              labelText: label, prefixIcon: Icon(ikon), border: const OutlineInputBorder()),
-          onChanged: (v) {
-            data[kunci] = v;
-            simpan();
-          },
-        ),
-      );
-
-  @override
-  Widget build(BuildContext context) {
-    final id = widget.id;
-    final lahir = DateTime.tryParse((data['${id}lahir'] ?? '') as String);
-    return Scaffold(
-      appBar: AppBar(title: Text(widget.judul)),
-      body: prefs == null
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(padding: const EdgeInsets.all(16), children: [
-              Center(
-                child: GestureDetector(
-                  onTap: () async {
-                    final f = await ambilFoto();
-                    if (f != null && mounted) {
-                      setState(() => data['${id}foto'] = f);
-                      simpan();
-                    }
-                  },
-                  child: ClipOval(
-                      child: SizedBox(
-                          width: 130, height: 130, child: gambar(data['${id}foto'] as String?))),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Edit Profil $label',
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: hitam),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: namaCtrl,
+                decoration: InputDecoration(
+                  labelText: 'Nama panggilan',
+                  filled: true,
+                  fillColor: const Color(0xFFF6F6F6),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide.none,
+                  ),
                 ),
               ),
-              isian('${id}nama', 'Nama panggilan', Icons.badge_outlined),
               const SizedBox(height: 12),
-              OutlinedButton.icon(
-                icon: const Icon(Icons.cake_outlined),
-                label: Text(lahir == null ? 'Tanggal lahir' : _tgl(lahir)),
-                onPressed: () async {
-                  final d = await showDatePicker(
-                      context: context,
-                      initialDate: lahir ?? DateTime(2005),
-                      firstDate: DateTime(1950),
-                      lastDate: DateTime.now());
-                  if (d != null && mounted) {
-                    setState(() => data['${id}lahir'] = d.toIso8601String());
-                    simpan();
+              InkWell(
+                onTap: () async {
+                  final pilih = await showDatePicker(
+                    context: c,
+                    initialDate: lahir ?? DateTime(2005, 1, 1),
+                    firstDate: DateTime(1960),
+                    lastDate: DateTime.now(),
+                  );
+                  if (pilih != null) {
+                    setModal(() => lahir = pilih);
                   }
                 },
+                borderRadius: BorderRadius.circular(14),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF6F6F6),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.cake_outlined, color: ungu, size: 20),
+                      const SizedBox(width: 10),
+                      Text(
+                        lahir == null ? 'Pilih tanggal lahir' : _formatTanggal(lahir!),
+                        style: const TextStyle(fontSize: 15, color: hitam),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              isian('${id}suka', 'Hal yang disukai', Icons.favorite_outline_rounded),
-            ]),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: ungu,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  onPressed: () {
+                    setState(() {
+                      profil['${prefix}nama'] = namaCtrl.text.trim();
+                      if (lahir != null) {
+                        profil['${prefix}lahir'] = lahir!.toIso8601String();
+                      }
+                    });
+                    _simpanProfil();
+                    Navigator.pop(c);
+                  },
+                  child: const Text('Simpan', style: TextStyle(fontWeight: FontWeight.w700)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _bukaFaq() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: const [
+            Text('FAQ', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: hitam)),
+            SizedBox(height: 14),
+            Text('• Apakah data sudah tersambung ke 2 HP?', style: TextStyle(fontWeight: FontWeight.w700)),
+            SizedBox(height: 4),
+            Text('Saat ini data masih tersimpan lokal di HP ini sebelum fitur sambung 2 HP diaktifkan.',
+                style: TextStyle(color: Colors.black54)),
+            SizedBox(height: 12),
+            Text('• Bagaimana cara mengatur ulang tahun?', style: TextStyle(fontWeight: FontWeight.w700)),
+            SizedBox(height: 4),
+            Text('Ketuk lingkaran foto/nama di bagian atas untuk mengisi nama panggilan dan tanggal lahir.',
+                style: TextStyle(color: Colors.black54)),
+            SizedBox(height: 12),
+            Text('• Kenapa lokasi perlu izin?', style: TextStyle(fontWeight: FontWeight.w700)),
+            SizedBox(height: 4),
+            Text('Buka tombol Otorisasi untuk memastikan izin lokasi aktif agar peta berjalan normal.',
+                style: TextStyle(color: Colors.black54)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _avatarCard(String prefix, String fallback, Color ring) {
+    final nama = _nama(prefix, fallback);
+    final lahir = DateTime.tryParse((profil['${prefix}lahir'] ?? '').toString());
+    return Expanded(
+      child: InkWell(
+        onTap: () => _editOrang(prefix, fallback),
+        borderRadius: BorderRadius.circular(20),
+        child: Column(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: ring, width: 3),
+                boxShadow: [
+                  BoxShadow(
+                    color: ring.withValues(alpha: 0.25),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: CircleAvatar(
+                radius: 36,
+                backgroundColor: ring.withValues(alpha: 0.14),
+                child: Text(
+                  nama.characters.first.toUpperCase(),
+                  style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: ring),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              nama,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: hitam),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            Text(
+              lahir == null ? 'Ketuk isi ultah' : _formatTanggal(lahir),
+              style: const TextStyle(fontSize: 12, color: Colors.black45),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _statTile({
+    required IconData ikon,
+    required Color warna,
+    required String judul,
+    required String nilai,
+    required String sub,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF7F7FA),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFECECF2)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: warna.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(ikon, size: 18, color: warna),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  judul,
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.black54),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            nilai,
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: hitam),
+          ),
+          Text(
+            sub,
+            style: const TextStyle(fontSize: 11, color: Colors.black45),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final timeline = >[
+      {'judul': 'Mulai bersama', 'tanggal': jadian, 'ikon': Icons.favorite_rounded, 'warna': const Color(0xFFFF6FB0)},
+      ...penting.map((e) => {
+            'judul': e['n'] ?? 'Tanggal penting',
+            'tanggal': DateTime.tryParse((e['t'] ?? '').toString()) ?? DateTime.now(),
+            'ikon': Icons.event_rounded,
+            'warna': ungu,
+          }),
+    ]..sort((a, b) => (b['tanggal'] as DateTime).compareTo(a['tanggal'] as DateTime));
+
+    return RefreshIndicator(
+      onRefresh: _muat,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+        children: [
+          // Header Foto Berdua
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 12),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [Color(0xFFF3EEFF), Color(0xFFFFF0F6)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(24),
+            ),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    _avatarCard('a_', 'Ell', ungu),
+                    Column(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: const BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                            boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 8)],
+                          ),
+                          child: const Icon(Icons.favorite_rounded, color: Color(0xFFFF6FB0), size: 22),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          '$_hariBersama hari',
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: hitam),
+                        ),
+                      ],
+                    ),
+                    _avatarCard('p_', 'Ubill', const Color(0xFFFF6FB0)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 16),
+
+          // 6 Kotak Statistik ala Love8
+          GridView.count(
+            crossAxisCount: 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
+            childAspectRatio: 1.45,
+            children: [
+              _statTile(
+                ikon: Icons.favorite_rounded,
+                warna: const Color(0xFFFF6FB0),
+                judul: 'Bersama selama',
+                nilai: '$_hariBersama hari',
+                sub: 'Sejak ${_formatTanggal(jadian)}',
+              ),
+              _statTile(
+                ikon: Icons.auto_stories_rounded,
+                warna: const Color(0xFF6FC3FF),
+                judul: 'Kisah cinta kalian',
+                nilai: '$ceritaCount',
+                sub: 'Momen tersimpan',
+              ),
+              _statTile(
+                ikon: Icons.pets_rounded,
+                warna: const Color(0xFFFFB74D),
+                judul: 'Pet',
+                nilai: 'Lv.${(petXp ~/ 100) + 1}',
+                sub: 'Mochi • $petXp XP',
+              ),
+              _statTile(
+                ikon: Icons.volunteer_activism_rounded,
+                warna: ungu,
+                judul: 'MissU',
+                nilai: '$missu',
+                sub: 'Total ketuk kangen',
+              ),
+              _statTile(
+                ikon: Icons.local_fire_department_rounded,
+                warna: const Color(0xFFFF7A6B),
+                judul: 'Keintiman',
+                nilai: '$_keintiman',
+                sub: 'Poin kedekatan',
+              ),
+              _statTile(
+                ikon: Icons.bolt_rounded,
+                warna: const Color(0xFF56C596),
+                judul: 'Streak Cinta',
+                nilai: '${_hariBersama > 0 ? 1 : 0} hari',
+                sub: 'Tetap aktif tiap hari',
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 16),
+
+          // Tombol Otorisasi & FAQ
+          Row(
+            children: [
+              Expanded(
+                child: InkWell(
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const IzinPage()),
+                  ),
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF7F7FA),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.verified_user_outlined, color: ungu, size: 20),
+                        SizedBox(width: 8),
+                        Text('Otorisasi', style: TextStyle(fontWeight: FontWeight.w700, color: hitam)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: InkWell(
+                  onTap: _bukaFaq,
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF7F7FA),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.help_outline_rounded, color: hitam, size: 20),
+                        SizedBox(width: 8),
+                        Text('FAQ', style: TextStyle(fontWeight: FontWeight.w700, color: hitam)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 22),
+
+          // Garis Waktu Hubungan
+          const Text(
+            'Garis waktu',
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: hitam),
+          ),
+          const SizedBox(height: 10),
+          for (final item in timeline)
+            Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF7F7FA),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: (item['warna'] as Color).withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(item['ikon'] as IconData, color: item['warna'] as Color, size: 20),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item['judul'] as String,
+                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: hitam),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          _formatTanggal(item['tanggal'] as DateTime),
+                          style: const TextStyle(fontSize: 12, color: Colors.black54),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
