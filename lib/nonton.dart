@@ -5236,7 +5236,7 @@ class _RuangNontonState extends State<RuangNontonPage>
     final sub = _modeYt
         ? '${_ytAuthor.isNotEmpty ? _ytAuthor : 'YouTube'} di YouTube'
         : 'Netflix';
-    final thumb = _thumbVideoIni();
+    final thumb = _thumbVideoIni() ?? '';
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 8),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -5557,7 +5557,7 @@ class _RuangNontonState extends State<RuangNontonPage>
                   ]),
                 ]);
           } else if (halaman == 'detail') {
-            final thumb = _thumbVideoIni();
+            final thumb = _thumbVideoIni() ?? '';
             final sub = _modeYt
                 ? (_ytAuthor.isNotEmpty ? _ytAuthor : 'YouTube')
                 : 'Netflix';
