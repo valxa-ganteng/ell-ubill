@@ -69,15 +69,33 @@ jobs:
           fi
           exit "$status"
       - name: Bangun APK
+        shell: bash
         env:
           TURN_URL: ${{ secrets.TURN_URL }}
           TURN_USERNAME: ${{ secrets.TURN_USERNAME }}
           TURN_PASSWORD: ${{ secrets.TURN_PASSWORD }}
         run: |
+          set +e
           flutter build apk --release --build-number=${{ github.run_number }} \
             --dart-define=TURN_URL="$TURN_URL" \
             --dart-define=TURN_USERNAME="$TURN_USERNAME" \
-            --dart-define=TURN_PASSWORD="$TURN_PASSWORD"
+            --dart-define=TURN_PASSWORD="$TURN_PASSWORD" > build.log 2>&1
+          status=$?
+          cat build.log
+          if [ "$status" -ne 0 ]; then
+            python3 - <<'PY'
+          import pathlib, re
+          lines = pathlib.Path('build.log').read_text().splitlines()
+          selected = []
+          for index, line in enumerate(lines):
+              if re.search(r'What went wrong|FAILURE|error:|Error:|Could not|Execution failed|A problem occurred|requires|duplicate|resource|Exception', line, re.I):
+                  selected.extend(lines[index:index + 3])
+          for line in list(dict.fromkeys(line.strip() for line in selected if line.strip()))[:18]:
+              line = line.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+              print(f'::error::{line}')
+          PY
+          fi
+          exit "$status"
       - name: Tanda tangani APK
         env:
           SANDI: ${{ secrets.KUNCI_SANDI }}
