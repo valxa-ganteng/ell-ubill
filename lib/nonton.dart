@@ -1010,19 +1010,19 @@ class _NontonPageState extends State<NontonPage> {
                           style: _gaya(14, FontWeight.w400)),
                       Row(children: [
                         SizedBox(
-                          width: 40,
-                          height: 24,
+                          width: 56,
+                          height: 34,
                           child: Stack(children: [
                             Positioned(
                               left: 0,
                               child: _Avatar(
                                   huruf: _huruf(namaA),
-                                  ukuran: 24,
+                                  ukuran: 34,
                                   warna: _kEll,
                                   foto: fotoA),
                             ),
                             Positioned(
-                              left: 16,
+                              left: 22,
                               child: Container(
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
@@ -1031,7 +1031,7 @@ class _NontonPageState extends State<NontonPage> {
                                 ),
                                 child: _Avatar(
                                     huruf: _huruf(namaP),
-                                    ukuran: 24,
+                                    ukuran: 34,
                                     warna: _kUbill,
                                     foto: fotoP),
                               ),
@@ -1894,64 +1894,64 @@ Widget _logoPlatform(_Platform p) {
   switch (p.id) {
     case 'youtube':
       return Row(mainAxisSize: MainAxisSize.min, children: [
-        teks('You', 20),
-        const SizedBox(width: 2),
+        teks('You', 27),
+        const SizedBox(width: 3),
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
           decoration: BoxDecoration(
-              color: Colors.white, borderRadius: BorderRadius.circular(6)),
+              color: Colors.white, borderRadius: BorderRadius.circular(8)),
           child: const Text('Tube',
               style: TextStyle(
                   color: _surface,
-                  fontSize: 19,
+                  fontSize: 25,
                   fontWeight: FontWeight.w700)),
         ),
       ]);
     case 'x':
       return const Text('𝕏',
           style: TextStyle(
-              color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800));
+              color: Colors.white, fontSize: 36, fontWeight: FontWeight.w800));
     case 'soundcloud':
       return Column(mainAxisSize: MainAxisSize.min, children: [
-        const Icon(Icons.graphic_eq, color: Colors.white, size: 18),
-        teks('SOUNDCLOUD', 11, berat: FontWeight.w600, renggang: -0.5),
+        const Icon(Icons.graphic_eq, color: Colors.white, size: 26),
+        teks('SOUNDCLOUD', 15, berat: FontWeight.w600, renggang: -0.5),
       ]);
     case 'netflix':
-      return teks('NETFLIX', 22, renggang: 1);
+      return teks('NETFLIX', 30, renggang: 1);
     case 'prime':
       return Column(mainAxisSize: MainAxisSize.min, children: [
-        teks('prime', 20),
+        teks('prime', 27),
         Row(mainAxisSize: MainAxisSize.min, children: [
           Container(
-              width: 44,
+              width: 62,
               height: 2,
               decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(999))),
           const Icon(Icons.arrow_right_alt_rounded,
-              color: Colors.white, size: 12),
+              color: Colors.white, size: 16),
         ]),
       ]);
     case 'disney':
-      return teks('Disney+', 20, miring: true);
+      return teks('Disney+', 27, miring: true);
     case 'hbomax':
       return Row(mainAxisSize: MainAxisSize.min, children: [
-        teks('HBO', 22, berat: FontWeight.w900, renggang: -1),
-        teks('max', 21, berat: FontWeight.w400),
+        teks('HBO', 29, berat: FontWeight.w900, renggang: -1),
+        teks('max', 27, berat: FontWeight.w400),
       ]);
     case 'crunchyroll':
       return Column(mainAxisSize: MainAxisSize.min, children: [
         Container(
-          width: 22,
-          height: 22,
+          width: 32,
+          height: 32,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            border: Border.all(color: Colors.white, width: 3),
+            border: Border.all(color: Colors.white, width: 4),
           ),
           child: const Center(
             child: SizedBox(
-              width: 8,
-              height: 8,
+              width: 11,
+              height: 11,
               child: DecoratedBox(
                   decoration: BoxDecoration(
                       color: Colors.white, shape: BoxShape.circle)),
@@ -1959,67 +1959,67 @@ Widget _logoPlatform(_Platform p) {
           ),
         ),
         const SizedBox(height: 2),
-        teks('Crunchyroll', 13, berat: FontWeight.w500),
+        teks('Crunchyroll', 17, berat: FontWeight.w500),
       ]);
     case 'tubi':
-      return teks('tubi', 25, berat: FontWeight.w800, renggang: -1);
+      return teks('tubi', 32, berat: FontWeight.w800, renggang: -1);
     case 'twitch':
-      return teks('twitch', 22, berat: FontWeight.w800, renggang: -1);
+      return teks('twitch', 28, berat: FontWeight.w800, renggang: -1);
     case 'playlist':
-      return teks('Playlist', 20, miring: true, berat: FontWeight.w600);
+      return teks('Playlist', 26, miring: true, berat: FontWeight.w600);
     case 'drive':
       return Row(mainAxisSize: MainAxisSize.min, children: [
-        const Icon(Icons.change_history, color: Colors.white, size: 22),
-        const SizedBox(width: 6),
-        teks('Drive', 20, berat: FontWeight.w400),
+        const Icon(Icons.change_history, color: Colors.white, size: 30),
+        const SizedBox(width: 8),
+        teks('Drive', 26, berat: FontWeight.w400),
       ]);
     case 'photos':
       return Row(mainAxisSize: MainAxisSize.min, children: [
         const Icon(Icons.auto_awesome_mosaic,
-            color: Colors.white, size: 22),
-        const SizedBox(width: 6),
-        teks('Photos', 20, berat: FontWeight.w400),
+            color: Colors.white, size: 30),
+        const SizedBox(width: 8),
+        teks('Photos', 26, berat: FontWeight.w400),
       ]);
     case 'web':
       return Row(mainAxisSize: MainAxisSize.min, children: [
-        const Icon(Icons.language, color: Colors.white, size: 24),
-        const SizedBox(width: 6),
-        teks('WEB', 17, renggang: 2),
+        const Icon(Icons.language, color: Colors.white, size: 32),
+        const SizedBox(width: 8),
+        teks('WEB', 23, renggang: 2),
       ]);
     case 'mixdj':
       return Row(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          teks('rave', 24, berat: FontWeight.w800, renggang: -1),
+          teks('rave', 31, berat: FontWeight.w800, renggang: -1),
           const SizedBox(width: 3),
-          teks('DJ', 11, berat: FontWeight.w700),
+          teks('DJ', 14, berat: FontWeight.w700),
         ],
       );
     case 'karaoke':
-      return teks('Karaoke', 20, miring: true);
+      return teks('Karaoke', 27, miring: true);
     case 'live':
       return Row(mainAxisSize: MainAxisSize.min, children: [
         Container(
-          width: 9,
-          height: 9,
+          width: 12,
+          height: 12,
           decoration: const BoxDecoration(
               color: _danger, shape: BoxShape.circle),
         ),
-        const SizedBox(width: 7),
-        teks('LIVE', 17, renggang: 2),
+        const SizedBox(width: 9),
+        teks('LIVE', 23, renggang: 2),
       ]);
     case 'likes':
       return Row(mainAxisSize: MainAxisSize.min, children: [
-        const Icon(Icons.favorite_border, color: Colors.white, size: 22),
-        const SizedBox(width: 2),
-        teks('Likes', 20, berat: FontWeight.w400),
+        const Icon(Icons.favorite_border, color: Colors.white, size: 29),
+        const SizedBox(width: 3),
+        teks('Likes', 26, berat: FontWeight.w400),
       ]);
     case 'history':
       return Row(mainAxisSize: MainAxisSize.min, children: [
-        teks('Hist', 20, berat: FontWeight.w400),
-        const Icon(Icons.history, color: Colors.white, size: 18),
-        teks('ry', 20, berat: FontWeight.w400),
+        teks('Hist', 26, berat: FontWeight.w400),
+        const Icon(Icons.history, color: Colors.white, size: 24),
+        teks('ry', 26, berat: FontWeight.w400),
       ]);
     default:
       return teks(p.nama, 18);
@@ -2117,7 +2117,7 @@ class _PemilihPlatformState extends State<PemilihPlatformPage> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                 child: Container(
-                  height: 48,
+                  height: 54,
                   decoration: BoxDecoration(
                     color: const Color(0x59000000),
                     borderRadius: BorderRadius.circular(999),
@@ -2125,13 +2125,13 @@ class _PemilihPlatformState extends State<PemilihPlatformPage> {
                   ),
                   child: TextField(
                     onChanged: (v) => setState(() => cari = v),
-                    style: _gaya(14, FontWeight.w400),
+                    style: _gaya(16, FontWeight.w400),
                     cursorColor: Colors.white,
                     decoration: InputDecoration(
                       hintText: 'Cari',
                       hintStyle: _gaya(14, FontWeight.w400, _variant),
                       prefixIcon:
-                          const Icon(Icons.search, color: Colors.white, size: 20),
+                          const Icon(Icons.search, color: Colors.white, size: 24),
                       border: InputBorder.none,
                       enabledBorder: InputBorder.none,
                       focusedBorder: InputBorder.none,
@@ -2144,7 +2144,7 @@ class _PemilihPlatformState extends State<PemilihPlatformPage> {
               Expanded(
                 child: Center(
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(28, 8, 28, 110),
+                    padding: const EdgeInsets.fromLTRB(20, 6, 20, 110),
                     child: GridView.builder(
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
@@ -2152,7 +2152,7 @@ class _PemilihPlatformState extends State<PemilihPlatformPage> {
                       gridDelegate:
                           const SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: 2,
-                        mainAxisExtent: 68,
+                        mainAxisExtent: 64,
                         crossAxisSpacing: 16,
                         mainAxisSpacing: 10,
                       ),
@@ -2160,7 +2160,7 @@ class _PemilihPlatformState extends State<PemilihPlatformPage> {
                         onTap: () => _pilih(tampil[i]),
                         child: Center(
                             child: Transform.scale(
-                                scale: 1.28,
+                                scale: 1.12,
                                 child: _logoPlatform(tampil[i]))),
                       ),
                     ),
@@ -2572,7 +2572,9 @@ class _PlatformPageState extends State<_PlatformPage> {
           _latarRay(widget.rayAktif),
           SafeArea(
             child: Column(children: [
-              // Bilah atas layanan
+              // Bilah atas layanan (hanya halaman bawaan; halaman web
+              // tampil penuh seperti di Rave, tombol kembali melayang)
+              if (widget.platform.urlAwal.isEmpty)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 decoration: const BoxDecoration(
@@ -2755,10 +2757,15 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb> {
           final judul = (data['title'] ?? '').toString();
           if (!mounted) return;
           setState(() {
-            if (ev == 'init' || ev == 'tick') {
-              _adaKonten = media || _miripHalamanKonten(_url, _p);
-            } else if (media) {
-              _adaKonten = true;
+            // Platform yang dikenal: tombol hanya muncul di halaman video
+            // menurut URL, tidak di beranda/penjelajahan. WEB bebas memakai
+            // deteksi elemen video dari JS.
+            if (_p.id == 'web') {
+              if (ev == 'init' || ev == 'tick') {
+                _adaKonten = media || _miripHalamanKonten(_url, _p);
+              } else if (media) {
+                _adaKonten = true;
+              }
             }
             if (judul.isNotEmpty) _judul = judul;
           });
@@ -2903,35 +2910,65 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb> {
       if (!widget.tertanam) _kepalaWeb(),
       if (webBebas) _bilahAlamat(),
       Expanded(
-        child: Stack(fit: StackFit.expand, children: [
-          WebViewWidget(controller: _ctrl),
-          if (_muat < 100)
-            const Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: LinearProgressIndicator(
-                  color: _rose, backgroundColor: Colors.transparent),
-            ),
-          if (_adaKonten)
-            Positioned(
-              right: 16,
-              bottom: 16,
-              child: FilledButton.icon(
-                onPressed: _bukaRuangBareng,
-                icon: const Icon(Icons.play_circle_fill, size: 20),
-                label: const Text('Tonton Bareng'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: _rose,
-                  foregroundColor: Colors.white,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(999)),
+        // WebView sebagai kartu melayang di atas latar gradasi kabur,
+        // seperti halaman platform di Rave.
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(10, webBebas ? 4 : 10, 10, 10),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(18),
+            child: Stack(fit: StackFit.expand, children: [
+              WebViewWidget(controller: _ctrl),
+              if (widget.tertanam)
+                Positioned(
+                  left: 10,
+                  top: 10,
+                  child: Material(
+                    color: Colors.black.withValues(alpha: 0.45),
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () => Navigator.pop(context),
+                      child: const SizedBox(
+                        width: 36,
+                        height: 36,
+                        child: Icon(Icons.chevron_left_rounded,
+                            color: Colors.white, size: 24),
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-            ),
-        ]),
+              if (_muat < 100)
+                const Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: LinearProgressIndicator(
+                      color: _rose, backgroundColor: Colors.transparent),
+                ),
+              if (_adaKonten)
+                Positioned(
+                  right: 14,
+                  bottom: 14,
+                  child: Material(
+                    color: Colors.white,
+                    elevation: 6,
+                    shadowColor: Colors.black45,
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: _bukaRuangBareng,
+                      child: const SizedBox(
+                        width: 54,
+                        height: 54,
+                        child: Icon(Icons.play_arrow_rounded,
+                            color: _rose, size: 30),
+                      ),
+                    ),
+                  ),
+                ),
+            ]),
+          ),
+        ),
       ),
     ]);
   }
