@@ -12,7 +12,7 @@ void main() {
   });
 
   test('tautan YouTube mendukung watch, shorts, live, dan ID', () {
-    const id = 'dQw4w9WgXc';
+    const id = 'dQw4w9WgXcQ';
     expect(youtubeId('https://www.youtube.com/watch?v=$id&t=10'), id);
     expect(youtubeId('https://youtu.be/$id'), id);
     expect(youtubeId('https://www.youtube.com/shorts/$id'), id);

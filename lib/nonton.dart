@@ -185,8 +185,8 @@ class _NontonPageState extends State<NontonPage> {
                   constraints: const BoxConstraints(maxWidth: 440),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     const Row(children: [
-                      BrandMark(),
-                      Spacer(),
+                      Expanded(child: FittedBox(alignment: Alignment.centerLeft, fit: BoxFit.scaleDown, child: BrandMark())),
+                      SizedBox(width: 8),
                       Pill(text: 'PRIVAT • 2 ORANG', icon: Icons.lock_outline_rounded),
                     ]),
                     const SizedBox(height: 64),
@@ -557,7 +557,7 @@ class _RoomPageState extends State<RoomPage> {
         const SizedBox(width: 6),
         RoundButton(icon: Icons.settings_outlined, onTap: _settings, tooltip: 'Pengaturan'),
         const Spacer(),
-        const BrandMark(small: true),
+        const Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: BrandMark(small: true))),
         const Spacer(),
         RoundButton(icon: Icons.search_rounded, onTap: _pickVideo, tooltip: 'Pilih video'),
         const SizedBox(width: 6),
