@@ -5,7 +5,7 @@ on:
       - main
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -112,3 +112,16 @@ jobs:
           name: ell-ubill-apk
           path: ell-ubill.apk
           if-no-files-found: error
+      - name: Publikasikan APK untuk unduhan
+        if: github.ref == 'refs/heads/arena/9cbe0e6a-ell-ubill'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=ell-ubill-berdua-v2.0.0
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" ell-ubill.apk --clobber
+          else
+            gh release create "$tag" ell-ubill.apk --target "$GITHUB_SHA" \
+              --title 'Ell & Ubill — Nonton Berdua' \
+              --notes 'APK Android privat untuk dua orang. YouTube dan tautan MP4/HLS, chat, undangan, serta suara WebRTC. Build dan tes otomatis lulus. Rilis ini dibuat dari branch sesi, bukan main.'
+          fi
