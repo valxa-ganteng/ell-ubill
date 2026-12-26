@@ -131,18 +131,12 @@ jobs:
       - name: Pasang Firebase Realtime Database
         run: |
           python3 - <<'PY'
-          p='android/app/build.gradle.kts'
-          s=open(p).read()
-          if 'firebase-database' not in s:
-              assert 'implementation("com.google.firebase:firebase-firestore")' in s, 'firebase-firestore tidak ketemu'
-              # Remote config dari FLUTTER_FIREBASE_CONFIG bisa tidak punya databaseURL;
-              # suntik langsung agar RTDB bisa jalan tanpa mengatur ulang FlutterFire CLI.
-              s=s.replace('implementation("com.google.firebase:firebase-firestore")', 'implementation("com.google.firebase:firebase-firestore")\n    implementation("com.google.firebase:firebase-database")', 1)
-              s=s.replace('implementation("com.google.firebase:firebase-auth")', 'implementation("com.google.firebase:firebase-auth")\n    implementation("com.google.firebase:firebase-database")', 1)
-              open(p,'w').write(s)
-              print('RTDB ditambahkan')
-          else:
-              print('RTDB sudah ada')
+          s=open('pubspec.yaml').read()
+          assert 'firebase_database:' in s, 'firebase_database belum ada di pubspec'
+          # Dependensi native com.google.firebase:firebase-database dibawa
+          # plugin firebase_database sendiri (android/build.gradle plugin),
+          # jadi tidak perlu suntik apa pun ke gradle aplikasi.
+          print('RTDB OK: plugin firebase_database terpasang di pubspec')
           PY
       - run: flutter pub get
       - name: Bangun APK
