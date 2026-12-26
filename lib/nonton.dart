@@ -829,7 +829,8 @@ class _NontonPageState extends State<NontonPage> {
   void _bukaRuang(_Video video) {
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => RuangNontonPage(video: video)),
+      MaterialPageRoute(
+          builder: (_) => RuangNontonPage(video: video, fullscreenAwal: true)),
     );
   }
 
@@ -2121,6 +2122,9 @@ const _jsTemaYoutube = r'''
     var s = document.createElement('style');
     s.id = styleId;
     s.textContent =
+      'html { color-scheme: dark !important; }' +
+      '#video-title, .video-title, .title, yt-formatted-string, span {' +
+      'color: #FFFFFF !important; }' +
       'html, body, ytd-app, ytd-page-manager, #page-manager, ytm-app,' +
       'ytm-page-header-renderer,' +
       'ytm-section-list-renderer, ytm-item-section-renderer,' +
@@ -2526,7 +2530,9 @@ class _PemilihPlatformState extends State<PemilihPlatformPage> {
     }
     Navigator.pushAndRemoveUntil(
       context,
-      MaterialPageRoute(builder: (_) => RuangNontonPage(video: terakhir)),
+      MaterialPageRoute(
+          builder: (_) =>
+              RuangNontonPage(video: terakhir, fullscreenAwal: true)),
       (r) => r.isFirst,
     );
   }
@@ -2710,7 +2716,9 @@ class _PlatformPageState extends State<_PlatformPage> {
     } else {
       Navigator.pushAndRemoveUntil(
         context,
-        MaterialPageRoute(builder: (_) => RuangNontonPage(video: v)),
+        MaterialPageRoute(
+            builder: (_) =>
+                RuangNontonPage(video: v, fullscreenAwal: true)),
         (r) => r.isFirst,
       );
     }
@@ -3148,6 +3156,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
   late final WebViewController _ctrl;
   final _alamatCtrl = TextEditingController();
   int _muat = 0;
+  bool _gagalMuat = false;
   String _url = '';
   String _judul = '';
   bool _adaKonten = false;
@@ -3177,12 +3186,18 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
         onProgress: (prog) {
           if (mounted) setState(() => _muat = prog);
         },
+        onWebResourceError: (e) {
+          if (e.isForMainFrame && mounted) {
+            setState(() => _gagalMuat = true);
+          }
+        },
         onPageStarted: (u) {
           _url = u;
           if (_p.id == 'web') _alamatCtrl.text = u;
           if (mounted) {
             setState(() {
               _muat = 10;
+              _gagalMuat = false;
               _adaKonten = _miripHalamanKonten(u, _p);
             });
           }
@@ -3317,7 +3332,9 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
     } else {
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(builder: (_) => RuangNontonPage(video: v)),
+        MaterialPageRoute(
+            builder: (_) =>
+                RuangNontonPage(video: v, fullscreenAwal: true)),
       );
     }
   }
@@ -3335,7 +3352,9 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
     } else {
       Navigator.push(
         context,
-        MaterialPageRoute(builder: (_) => RuangNontonPage(video: v)),
+        MaterialPageRoute(
+            builder: (_) =>
+                RuangNontonPage(video: v, fullscreenAwal: true)),
       );
     }
   }
@@ -3464,6 +3483,41 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
                   ),
                 ),
               if (_muat < 100) const Center(child: _LoaderNadi()),
+              if (_gagalMuat && _muat >= 100)
+                Center(
+                  child: Container(
+                    margin: const EdgeInsets.all(20),
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.78),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.14)),
+                    ),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      const Icon(Icons.cloud_off_rounded,
+                          color: Colors.white70, size: 30),
+                      const SizedBox(height: 10),
+                      const Text(
+                        'Halaman tidak bisa dimuat. Periksa koneksi lalu coba lagi.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Colors.white70, fontSize: 13),
+                      ),
+                      const SizedBox(height: 14),
+                      Row(mainAxisSize: MainAxisSize.min, children: [
+                        OutlinedButton(
+                          onPressed: () => _ctrl.reload(),
+                          child: const Text('Coba lagi'),
+                        ),
+                        const SizedBox(width: 10),
+                        FilledButton(
+                          onPressed: () _bukaDiBrowser(context, _p.urlAwal),
+                          child: const Text('Buka di browser'),
+                        ),
+                      ]),
+                    ]),
+                  ),
+                ),
               if (_adaKonten && _p.id != 'youtube' && _p.id != 'netflix')
                 Positioned(
                   right: 14,
@@ -3510,7 +3564,11 @@ class _TabYT extends StatelessWidget {
 
 class RuangNontonPage extends StatefulWidget {
   final _Video? video;
-  const RuangNontonPage({super.key, this.video});
+
+  /// true bila dibuka langsung untuk menonton (dari jelajah/riwayat):
+  /// langsung layar penuh landscape.
+  final bool fullscreenAwal;
+  const RuangNontonPage({super.key, this.video, this.fullscreenAwal = false});
 
   @override
   State<RuangNontonPage> createState() => _RuangNontonState();
@@ -3663,6 +3721,11 @@ class _RuangNontonState extends State<RuangNontonPage>
             (_platId == 'netflix' ? video!.id : ''))
         : '';
     if (browserAktif && !_modeYt) _siapkanWeb(video!.link);
+    if (widget.fullscreenAwal && video != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _aturLayarPenuh(true);
+      });
+    }
     if (_modeYt) {
       _siapkanYt();
       _wakelock(true);
@@ -4245,7 +4308,7 @@ class _RuangNontonState extends State<RuangNontonPage>
           if (mounted) setState(() => _webMuat = prog);
         },
         onWebResourceError: (e) {
-          if (_modeNf && mounted) setState(() => _gagalNf = true);
+          if (_modeNf && mounted && _urlWeb.contains('/watch/')) setState(() => _gagalNf = true);
         },
         onPageStarted: (u) {
           _urlWeb = u;
@@ -4254,7 +4317,11 @@ class _RuangNontonState extends State<RuangNontonPage>
         },
         onPageFinished: (u) async {
           _urlWeb = u;
-          if (_gagalNf) setState(() => _gagalNf = false);
+          if (_modeNf && u.contains('/login')) {
+            if (mounted) setState(() => _gagalNf = true);
+          } else if (_gagalNf) {
+            setState(() => _gagalNf = false);
+          }
           if (mounted) setState(() => _webMuat = 100);
           if (!(_platId == 'netflix' && u.contains('/login'))) await c.runJavaScript(_jsSinkron);
           if (_idDariUrl(u) == 'youtube') {
@@ -4342,6 +4409,8 @@ class _RuangNontonState extends State<RuangNontonPage>
       _mulaiTimerLevel();
       if (mounted) {
         setState(() {});
+        HapticFeedback.lightImpact();
+        SystemSound.play(SystemSoundType.click);
         _toastDi(context, 'Suara menyala, menunggu pasangan…');
       }
     } catch (_) {
@@ -4702,6 +4771,11 @@ class _RuangNontonState extends State<RuangNontonPage>
         });
       }
       return;
+    }
+    final judulS = (m['title'] ?? '').toString();
+    if (judulS.isNotEmpty && judulS != (video?.judul ?? '')) {
+      final vv = video;
+      if (vv != null) setState(() => video = vv.salin(judul: judulS));
     }
     final st = (m['state'] as num?)?.toInt() ?? -1;
     final mainBaru = st == 1;
@@ -5879,11 +5953,13 @@ class _RuangNontonState extends State<RuangNontonPage>
               child: Padding(
                 padding: const EdgeInsets.all(20),
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  const Text(
-                    'Netflix tidak bisa diputar di sini. Buka di aplikasi Netflix untuk menonton.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.white70, fontSize: 13),
-                  ),
+                  Text(
+                      _urlWeb.contains('/login')
+                          ? 'Kamu belum masuk ke Netflix. Masuk dulu, lalu buka video ini lagi.'
+                          : 'Netflix tidak bisa diputar di sini. Buka di aplikasi Netflix untuk menonton.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white70, fontSize: 13),
+                    ),
                   const SizedBox(height: 14),
                   Row(mainAxisSize: MainAxisSize.min, children: [
                     OutlinedButton(
@@ -5892,12 +5968,25 @@ class _RuangNontonState extends State<RuangNontonPage>
                     ),
                     const SizedBox(width: 10),
                     FilledButton(
-                      onPressed: () {
-                        final u = _urlPlayer;
-                        if (u.isNotEmpty) _bukaDiBrowser(context, u);
-                      },
-                      child: const Text('Buka di aplikasi Netflix'),
-                    ),
+                        onPressed: () {
+                          if (_urlWeb.contains('/login')) {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => HalamanPlatformWeb(
+                                    platform: _semuaPlatform.firstWhere(
+                                        (pp) => pp.id == 'netflix')),
+                              ),
+                            );
+                          } else {
+                            final u = _urlPlayer;
+                            if (u.isNotEmpty) _bukaDiBrowser(context, u);
+                          }
+                        },
+                        child: Text(_urlWeb.contains('/login')
+                            ? 'Masuk ke Netflix'
+                            : 'Buka di aplikasi Netflix'),
+                      ),
                   ]),
                 ]),
               ),
@@ -6090,26 +6179,45 @@ class _RuangNontonState extends State<RuangNontonPage>
         child: Row(children: [
           GestureDetector(
             onTap: _toggleSuara,
-            child: Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.35),
-                    blurRadius: 10,
-                    offset: const Offset(0, 3),
+            child: Stack(clipBehavior: Clip.none, children: [
+              Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.35),
+                      blurRadius: 10,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: Icon(
+                  _suaraAktif ? Icons.mic_rounded : Icons.mic_off_rounded,
+                  color: _suaraAktif ? _rose : Colors.black54,
+                  size: 28,
+                ),
+              ),
+              Positioned(
+                right: -2,
+                bottom: -2,
+                child: Container(
+                  width: 14,
+                  height: 14,
+                  decoration: BoxDecoration(
+                    color: !_suaraAktif
+                        ? Colors.grey.shade600
+                        : _suaraSambung
+                            ? const Color(0xFF2ECC71)
+                            : const Color(0xFFFFC312),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.black, width: 2),
                   ),
-                ],
+                ),
               ),
-              child: Icon(
-                _suaraAktif ? Icons.mic_rounded : Icons.mic_off_rounded,
-                color: _suaraAktif ? _rose : Colors.black54,
-                size: 28,
-              ),
-            ),
+            ]),
           ),
           const SizedBox(width: 6),
           Expanded(
@@ -6435,7 +6543,23 @@ class _RuangNontonState extends State<RuangNontonPage>
                     ClipRRect(
                       borderRadius: BorderRadius.circular(12),
                       child: Image.file(File(gambar),
-                          height: 160, fit: BoxFit.cover),
+                          height: 160, width: 240, fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => Container(
+                            height: 72,
+                            width: 240,
+                            color: _containerHigh,
+                            child: const Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.broken_image_outlined,
+                                      color: Colors.white38, size: 22),
+                                  SizedBox(height: 4),
+                                  Text('Gambar tidak bisa dibuka',
+                                      style: TextStyle(
+                                          color: Colors.white38,
+                                          fontSize: 11)),
+                                ]),
+                          )),
                     ),
                     const SizedBox(height: 4),
                   ],
@@ -6539,32 +6663,6 @@ class _RuangNontonState extends State<RuangNontonPage>
                   warna: _kUbill,
                   foto: fotoP),
             ]),
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: InkWell(
-                onTap: _salinUndangan,
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(Icons.share_outlined,
-                      color: Colors.white, size: 18),
-                  const SizedBox(width: 8),
-                  Text.rich(
-                    TextSpan(children: [
-                      const TextSpan(
-                          text: 'Tautan undangan: ',
-                          style: TextStyle(color: Colors.white, fontSize: 12)),
-                      TextSpan(
-                          text: 'ketuk untuk menyalin',
-                          style: const TextStyle(
-                              color: _cyan,
-                              fontSize: 12,
-                              decoration: TextDecoration.underline,
-                              decorationColor: _cyan)),
-                    ]),
-                  ),
-                ]),
-              ),
-            ),
             const SizedBox(height: 8),
             // Sedang diputar + hati + berikutnya (acuan 2A/2B)
             Row(children: [
@@ -8040,7 +8138,9 @@ class _ProfilNontonState extends State<ProfilNontonPage> {
     if (!mounted) return;
     Navigator.pushAndRemoveUntil(
       context,
-      MaterialPageRoute(builder: (_) => RuangNontonPage(video: v)),
+      MaterialPageRoute(
+          builder: (_) =>
+              RuangNontonPage(video: v, fullscreenAwal: true)),
       (r) => r.isFirst,
     );
   }
