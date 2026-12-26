@@ -2,7 +2,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 const hitam = Color(0xFF222222);
-const ungu = Color(0xFF9B7BFF);
+const ungu = Color(0xFFC1664B);
 
 class IkonLokasi extends StatelessWidget {
   const IkonLokasi({super.key});

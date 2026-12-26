@@ -26,6 +26,11 @@ dependencies:
   cloud_firestore: ^5.4.0
   firebase_auth: ^5.3.0
   webview_flutter: ^4.10.0
+  webview_flutter_android: ^4.0.0
+  firebase_database: ^11.3.0
+  flutter_webrtc: ^1.8.0
+  wakelock_plus: ^1.2.8
+  firebase_storage: ^12.3.0
 
 dev_dependencies:
   flutter_test:
