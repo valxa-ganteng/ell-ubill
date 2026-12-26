@@ -6,6 +6,9 @@ import 'dart:ui' show ImageFilter;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_database/firebase_database.dart';
+import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart' show AndroidWebViewController;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -434,6 +437,8 @@ class _NontonPageState extends State<NontonPage> {
   bool bukaBanner = false;
   CollectionReference<Map<String, dynamic>>? _riwayat;
   Stream<QuerySnapshot<Map<String, dynamic>>>? _aliran;
+  StreamSubscription<DatabaseEvent>? _langgananBanner;
+  Map<String, dynamic>? _statusRuang;
 
   @override
   void initState() {
@@ -446,6 +451,12 @@ class _NontonPageState extends State<NontonPage> {
           .snapshots(includeMetadataChanges: true);
     }
     _muatProfil();
+  }
+
+  @override
+  void dispose() {
+    _langgananBanner?.cancel();
+    super.dispose();
   }
 
   // Nama diambil dari data yang sama dengan tab Profil
@@ -464,6 +475,7 @@ class _NontonPageState extends State<NontonPage> {
             prefs.getString('ntn_catatan') ?? catatan;
         rayAktif = setelan['backgroundTheme'] != 'Gelap Pekat';
       });
+      _pasangBanner();
     } catch (_) {}
   }
 
@@ -477,6 +489,90 @@ class _NontonPageState extends State<NontonPage> {
   String? _idYoutube(Uri u) => _idYoutubeDariUri(u);
 
   String _sumber(Uri u) => _sumberDariUri(u);
+
+  /// Pasang listener status ruang nobar pasangan untuk banner gabung.
+  void _pasangBanner() {
+    _langgananBanner?.cancel();
+    if (Firebase.apps.isEmpty) return;
+    try {
+      final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+      final ref = FirebaseDatabase.instance
+          .ref('watch_rooms/${_roomIdDari(namaA, namaP)}');
+      _langgananBanner = ref.onValue.listen((ev) {
+        if (!mounted) return;
+        final v = ev.snapshot.value;
+        if (v is Map) {
+          final m = v.map((k, val) => MapEntry(k.toString(), val));
+          if (uid.isNotEmpty &&
+              (m['updatedBy'] ?? '').toString() == uid) {
+            setState(() => _statusRuang = null);
+          } else {
+            setState(() => _statusRuang = m);
+          }
+        } else {
+          setState(() => _statusRuang = null);
+        }
+      }, onError: (_) {});
+    } catch (_) {}
+  }
+
+  /// Banner "Sedang Nonton Bareng" bila pasangan sedang aktif di ruang nobar.
+  Widget _bannerGabung() {
+    final r = _statusRuang;
+    if (r == null) return const SizedBox.shrink();
+    final url = (r['videoUrl'] ?? '').toString();
+    if (url.isEmpty) return const SizedBox.shrink();
+    final platId = (r['platform'] ?? '').toString();
+    final namaPlat = platId.isEmpty ? 'Web' : _namaDariId(platId);
+    final judul = (r['title'] ?? '').toString();
+    final mainBareng = r['isPlaying'] == true;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: _rose.withValues(alpha: 0.14),
+        shape: _bentuk(16),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _bukaRuang(_Video(
+            id: 'bareng',
+            judul: judul.isEmpty ? namaPlat : judul,
+            platform: namaPlat,
+            link: url,
+            thumb: _thumbUntuk(url, ''),
+          )),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(children: [
+              const Icon(Icons.play_circle_fill, color: _rose, size: 26),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Sedang Nonton Bareng ($namaPlat) - Ketuk untuk Gabung',
+                        style: _gaya(14, FontWeight.w700, _rose),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        judul.isEmpty
+                            ? (mainBareng
+                                ? 'Pasanganmu sedang memutar'
+                                : 'Pasanganmu sedang jeda')
+                            : judul,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: _gaya(12, FontWeight.w400, _variant),
+                      ),
+                    ]),
+              ),
+              const Icon(Icons.chevron_right_rounded, color: _rose),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
 
   /// Buka Ruang Nonton untuk satu video dari riwayat.
   void _bukaRuang(_Video video) {
@@ -954,6 +1050,7 @@ class _NontonPageState extends State<NontonPage> {
                 _pencarian(),
                 const SizedBox(height: 16),
                 _banner(),
+                _bannerGabung(),
                 const SizedBox(height: 24),
                 Row(children: [
                   const Icon(Icons.public, color: Colors.white, size: 18),
@@ -1445,30 +1542,195 @@ class _Platform {
   final String id;
   final String nama;
   final String domain;
-  const _Platform(this.id, this.nama, this.domain);
+
+  /// URL awal yang langsung dibuka di WebView internal saat kartu diketuk.
+  /// Kosong = halaman bawaan (playlist, likes, dll).
+  final String urlAwal;
+  const _Platform(this.id, this.nama, this.domain, [this.urlAwal = '']);
 }
 
 /// 18 platform persis urutan & domainnya dari Pemilih Platform HTML.
 const _semuaPlatform = [
-  _Platform('youtube', 'YouTube', 'm.youtube.com'),
-  _Platform('x', 'X', 'x.com'),
-  _Platform('soundcloud', 'SOUNDCLOUD', 'm.soundcloud.com'),
-  _Platform('netflix', 'NETFLIX', 'netflix.com/id/login'),
-  _Platform('prime', 'prime', 'primevideo.com'),
-  _Platform('disney', 'Disney+', 'disneyplus.com'),
-  _Platform('hbomax', 'HBOmax', 'max.com'),
-  _Platform('crunchyroll', 'Crunchyroll', 'crunchyroll.com'),
-  _Platform('twitch', 'twitch', 'm.twitch.tv'),
+  _Platform('youtube', 'YouTube', 'm.youtube.com', 'https://m.youtube.com'),
+  _Platform('x', 'X', 'x.com', 'https://x.com'),
+  _Platform('soundcloud', 'SOUNDCLOUD', 'm.soundcloud.com', 'https://m.soundcloud.com'),
+  _Platform('netflix', 'NETFLIX', 'netflix.com/id/login', 'https://www.netflix.com'),
+  _Platform('prime', 'prime', 'primevideo.com', 'https://www.primevideo.com'),
+  _Platform('disney', 'Disney+', 'disneyplus.com', 'https://www.disneyplus.com'),
+  _Platform('hbomax', 'HBOmax', 'max.com', 'https://www.max.com'),
+  _Platform('crunchyroll', 'Crunchyroll', 'crunchyroll.com', 'https://www.crunchyroll.com'),
+  _Platform('twitch', 'twitch', 'm.twitch.tv', 'https://m.twitch.tv'),
   _Platform('playlist', 'Playlist', 'Tersimpan Berdua'),
-  _Platform('drive', 'Drive', 'Penyimpanan Cloud'),
-  _Platform('photos', 'Photos', 'Galeri Video Berdua'),
-  _Platform('web', 'WEB', 'Browser Bebas'),
+  _Platform('drive', 'Drive', 'Penyimpanan Cloud', 'https://drive.google.com'),
+  _Platform('photos', 'Photos', 'Galeri Video Berdua', 'https://photos.google.com'),
+  _Platform('web', 'WEB', 'Browser Bebas', 'https://www.google.com'),
   _Platform('mixdj', 'Music DJ', 'music.dj'),
   _Platform('karaoke', 'Karaoke', 'Nyanyi Berdua'),
   _Platform('live', 'LIVE', 'Siaran Langsung'),
   _Platform('likes', 'Likes', 'Video Disukai'),
   _Platform('history', 'History', 'Riwayat Tontonan'),
 ];
+
+
+/// User-agent Chrome Mobile terbaru. Banyak layanan (Netflix, Disney+,
+/// Prime Video) menolak WebView dengan UA bawaan yang ketinggalan zaman:
+/// videonya hitam walau sudah login (layar hitam DRM). UA modern membuka jalan.
+const _uaChromeMobile =
+    'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.204 Mobile Safari/537.36';
+
+/// JavaScript yang disuntik ke semua WebView nobar: memantau <video>/<audio>
+/// (play, pause, waiting/buffering, seek, timeupdate berkala) lalu melapor
+/// ke Flutter lewat JavaScriptChannel `SyncBridge`. Juga memasang
+/// `window.__ellCtrl(cmd, detik)` supaya Flutter bisa play/pause/seek jauh.
+const _jsSinkron = r'''
+(function () {
+  if (window.__ellSync) return;
+  window.__ellSync = true;
+  function elemen() {
+    return document.querySelector('video') || document.querySelector('audio');
+  }
+  function kirim(ev) {
+    try {
+      var v = elemen();
+      SyncBridge.postMessage(JSON.stringify({
+        event: ev,
+        media: !!v,
+        playing: !!v && !v.paused && !v.ended,
+        buffering: !!v && v.readyState < 3,
+        position: v && isFinite(v.currentTime) ? v.currentTime : 0,
+        duration: v && isFinite(v.duration) ? v.duration : 0,
+        title: document.title || '',
+        url: location.href
+      }));
+    } catch (e) {}
+  }
+  var terakhir = 0;
+  document.addEventListener('play', function () { kirim('play'); }, true);
+  document.addEventListener('pause', function () { kirim('pause'); }, true);
+  document.addEventListener('waiting', function () { kirim('waiting'); }, true);
+  document.addEventListener('playing', function () { kirim('playing'); }, true);
+  document.addEventListener('seeked', function () { kirim('seek'); }, true);
+  document.addEventListener('timeupdate', function () {
+    var kini = Date.now();
+    if (kini - terakhir > 2000) { terakhir = kini; kirim('timeupdate'); }
+  }, true);
+  setInterval(function () { kirim('tick'); }, 5000);
+  window.__ellCtrl = function (cmd, detik) {
+    var v = elemen();
+    if (!v) return 'no-video';
+    if (cmd === 'play') {
+      var pr = v.play();
+      if (pr && pr.catch) pr.catch(function () {});
+    } else if (cmd === 'pause') {
+      v.pause();
+    } else if (cmd === 'seek') {
+      try { v.currentTime = detik; } catch (e) {}
+    }
+    return 'ok';
+  };
+  kirim('init');
+})();
+''';
+
+/// ID platform dari sebuah URL (host dicocokkan ke daftar platform).
+String _idDariUrl(String url) {
+  final u = Uri.tryParse(url);
+  if (u == null) return 'web';
+  final h = u.host.toLowerCase();
+  bool cocok(String d) => h == d || h.endsWith('.$d');
+  if (cocok('youtube.com')) return 'youtube';
+  if (cocok('netflix.com')) return 'netflix';
+  if (cocok('primevideo.com')) return 'prime';
+  if (cocok('disneyplus.com') || cocok('hotstar.com')) return 'disney';
+  if (cocok('max.com')) return 'hbomax';
+  if (cocok('crunchyroll.com')) return 'crunchyroll';
+  if (cocok('twitch.tv')) return 'twitch';
+  if (cocok('soundcloud.com')) return 'soundcloud';
+  if (cocok('x.com') || cocok('twitter.com')) return 'x';
+  if (h == 'drive.google.com') return 'drive';
+  if (h == 'photos.google.com') return 'photos';
+  return 'web';
+}
+
+String _namaDariId(String id) {
+  for (final p in _semuaPlatform) {
+    if (p.id == id) return p.nama;
+  }
+  return 'Web';
+}
+
+/// roomId nobar bersama: dari nama berdua (sinkron tab Profil). Selalu sama
+/// di kedua akun supaya langsung terhubung tanpa kode undangan manual.
+String _roomIdDari(String a, String p) {
+  final aa = a.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+  final pp = p.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+  return '${aa.isEmpty ? 'ell' : aa}-${pp.isEmpty ? 'ubill' : pp}-berdua';
+}
+
+/// Tebakan halaman konten per platform dari URL-nya. Untuk WEB bebas,
+/// deteksi diserahkan ke ada/tidaknya elemen <video> dari JS.
+bool _miripHalamanKonten(String url, _Platform p) {
+  final u = Uri.tryParse(url);
+  if (u == null || u.host.isEmpty) return false;
+  final h = u.host.toLowerCase();
+  final path = u.path.toLowerCase();
+  bool cocok(String d) => h == d || h.endsWith('.$d');
+  switch (p.id) {
+    case 'youtube':
+      return cocok('youtube.com') &&
+          (path.startsWith('/watch') ||
+              path.startsWith('/shorts/') ||
+              path.startsWith('/live/'));
+    case 'netflix':
+      return cocok('netflix.com') && path.contains('/watch/');
+    case 'prime':
+      return cocok('primevideo.com') &&
+          (path.contains('/detail/') ||
+              path.contains('/gp/video/detail') ||
+              path.contains('/watch'));
+    case 'disney':
+      return (cocok('disneyplus.com') || cocok('hotstar.com')) &&
+          (path.startsWith('/video/') ||
+              path.contains('/play/') ||
+              path.contains('/watch'));
+    case 'hbomax':
+      return cocok('max.com') &&
+          (path.contains('/watch/') ||
+              path.contains('/movies/') ||
+              path.contains('/shows/'));
+    case 'crunchyroll':
+      return cocok('crunchyroll.com') && path.contains('/watch/');
+    case 'twitch':
+      {
+        if (!cocok('twitch.tv')) return false;
+        final seg = path.split('/').where((s) => s.isNotEmpty).toList();
+        if (seg.length != 1) return false;
+        return !{
+          'directory',
+          'following',
+          'login',
+          'signup',
+          'search',
+          'settings',
+          'dashboard',
+          'videos',
+          'clips',
+          'p',
+        }.contains(seg[0]);
+      }
+    case 'soundcloud':
+      return cocok('soundcloud.com') &&
+          path.split('/').where((s) => s.isNotEmpty).length >= 2;
+    case 'x':
+      return cocok('x.com') && RegExp(r'^/[^/]+/status/\d+').hasMatch(path);
+    case 'drive':
+      return h == 'drive.google.com' &&
+          (path.contains('/file/d/') || path.contains('open'));
+    case 'photos':
+      return h == 'photos.google.com' && path.startsWith('/photo/');
+  }
+  return false;
+}
 
 const _uDune =
     'https://lh3.googleusercontent.com/aida/ALJJyrBVq5HxWVgt2mg_nA93onwMceN26JCRWyMFqHfJLIZEJzgb4Sa2tD7GHRBw_Z6azOQDTeCJtjg5S14J7CLT_tmY4UIgX4uo-yf3dbqb3ivJaVJDy5zo3eE0sVL2SFISwdG5XDosNkJga3Getc9xOb1gmjLXFeNA1vgdFm86tcCGD9bvSORMLp77eAZH52fV9w_mO2XPU04811aQOJGRm8Gh3jzFWtd0K62ZoeYbUy8R1c2eUt4';
@@ -2015,6 +2277,13 @@ class _PlatformPageState extends State<_PlatformPage> {
 
   Widget _isi() {
     final id = widget.platform.id;
+    if (widget.platform.urlAwal.isNotEmpty) {
+      return HalamanPlatformWeb(
+        platform: widget.platform,
+        tertanam: true,
+        dariRuang: widget.dariRuang,
+      );
+    }
     if (id == 'netflix') {
       return ListView(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
@@ -2226,6 +2495,7 @@ class _PlatformPageState extends State<_PlatformPage> {
                                 style: _gaya(12, FontWeight.w400, _variant)),
                           ]),
                         ),
+                        if (p.urlAwal.isEmpty)
                         Material(
                           color: _containerHigh,
                           shape: const CircleBorder(),
@@ -2255,6 +2525,275 @@ class _PlatformPageState extends State<_PlatformPage> {
         ]),
       ),
     );
+  }
+}
+
+
+/// Halaman web internal satu platform (YouTube, Netflix, dst): user bisa
+/// login akun masing-masing, browse, dan search seperti di browser biasa,
+/// tanpa pindah ke aplikasi lain. Tombol "Tonton Bareng" muncul otomatis
+/// begitu halaman konten terdeteksi.
+class HalamanPlatformWeb extends StatefulWidget {
+  final _Platform platform;
+
+  /// true bila tertanam di dalam _PlatformPage (header sudah ditangani sana).
+  final bool tertanam;
+
+  /// true bila dibuka dari Pemilih Platform di dalam Ruang Nonton: hasil
+  /// pilihan dikembalikan ke ruang alih-alih membuka ruang baru.
+  final bool dariRuang;
+
+  const HalamanPlatformWeb({
+    super.key,
+    required this.platform,
+    this.tertanam = false,
+    this.dariRuang = false,
+  });
+
+  @override
+  State<HalamanPlatformWeb> createState() => _HalamanPlatformWebState();
+}
+
+class _HalamanPlatformWebState extends State<HalamanPlatformWeb> {
+  late final WebViewController _ctrl;
+  final _alamatCtrl = TextEditingController();
+  int _muat = 0;
+  String _url = '';
+  String _judul = '';
+  bool _adaKonten = false;
+
+  _Platform get _p => widget.platform;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = WebViewController(
+      // Izin media terproteksi (DRM Netflix/Disney+/Prime) langsung diberikan
+      // supaya video tidak hitam walau sudah login.
+      onPermissionRequest: (r) => r.grant(),
+    )
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setUserAgent(_uaChromeMobile)
+      ..setNavigationDelegate(NavigationDelegate(
+        onProgress: (prog) {
+          if (mounted) setState(() => _muat = prog);
+        },
+        onPageStarted: (u) {
+          _url = u;
+          if (_p.id == 'web') _alamatCtrl.text = u;
+          if (mounted) {
+            setState(() {
+              _muat = 10;
+              _adaKonten = _miripHalamanKonten(u, _p);
+            });
+          }
+        },
+        onPageFinished: (u) async {
+          _url = u;
+          if (mounted) setState(() => _muat = 100);
+          await _ctrl.runJavaScript(_jsSinkron);
+          try {
+            final t = await _ctrl.getTitle();
+            if (t != null && t.isNotEmpty && mounted) {
+              setState(() => _judul = t);
+            }
+          } catch (_) {}
+        },
+        onUrlChange: (chg) {
+          _url = chg.url;
+          if (_p.id == 'web') _alamatCtrl.text = chg.url;
+          if (mounted) {
+            setState(() => _adaKonten = _miripHalamanKonten(chg.url, _p));
+          }
+        },
+      ))
+      ..addJavaScriptChannel('SyncBridge', onMessageReceived: (m) {
+        try {
+          final data =
+              Map<String, dynamic>.from(jsonDecode(m.message) as Map);
+          final ev = (data['event'] ?? '').toString();
+          final media = data['media'] == true;
+          final judul = (data['title'] ?? '').toString();
+          if (!mounted) return;
+          setState(() {
+            if (ev == 'init' || ev == 'tick') {
+              _adaKonten = media || _miripHalamanKonten(_url, _p);
+            } else if (media) {
+              _adaKonten = true;
+            }
+            if (judul.isNotEmpty) _judul = judul;
+          });
+        } catch (_) {}
+      });
+    try {
+      final plat = _ctrl.platform;
+      if (plat is AndroidWebViewController) {
+        plat.setMediaPlaybackRequiresUserGesture(false);
+      }
+    } catch (_) {}
+    _url = _p.urlAwal;
+    _ctrl.loadRequest(Uri.parse(_p.urlAwal));
+  }
+
+  @override
+  void dispose() {
+    _alamatCtrl.dispose();
+    super.dispose();
+  }
+
+  void _keAlamat(String teks) {
+    var t = teks.trim();
+    if (t.isEmpty) return;
+    if (!t.contains('://')) {
+      if (t.contains('.') && !t.contains(' ')) {
+        t = 'https://$t';
+      } else {
+        t = 'https://www.google.com/search?q=${Uri.encodeComponent(t)}';
+      }
+    }
+    _ctrl.loadRequest(Uri.parse(t));
+  }
+
+  void _bukaRuangBareng() {
+    final url = _url.isEmpty ? _p.urlAwal : _url;
+    final v = _Video(
+      judul: _judul.isEmpty ? _p.nama : _judul,
+      platform: _p.nama,
+      link: url,
+      thumb: _thumbUntuk(url, ''),
+    );
+    if (widget.dariRuang) {
+      Navigator.pop(context, v);
+    } else {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => RuangNontonPage(video: v)),
+      );
+    }
+  }
+
+  Widget _kepalaWeb() => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: const BoxDecoration(
+          color: _panel,
+          border: Border(bottom: BorderSide(color: _outlineVar)),
+        ),
+        child: Row(children: [
+          Material(
+            color: _containerHigh,
+            shape: const CircleBorder(),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: () => Navigator.pop(context),
+              child: const SizedBox(
+                width: 36,
+                height: 36,
+                child: Icon(Icons.chevron_left_rounded,
+                    color: Colors.white, size: 26),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(children: [
+              Text(_p.nama,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: _gaya(15, FontWeight.w700)),
+              Text(_p.domain,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: _gaya(12, FontWeight.w400, _variant)),
+            ]),
+          ),
+          IconButton(
+            onPressed: () => _ctrl.reload(),
+            icon: const Icon(Icons.refresh_rounded, color: Colors.white),
+          ),
+        ]),
+      );
+
+  Widget _bilahAlamat() => Container(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+        decoration: const BoxDecoration(
+          color: _panel,
+          border: Border(bottom: BorderSide(color: _outlineVar)),
+        ),
+        child: Row(children: [
+          Expanded(
+            child: Container(
+              height: 42,
+              decoration: BoxDecoration(
+                color: _containerHigh,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: _outlineVar),
+              ),
+              child: TextField(
+                controller: _alamatCtrl,
+                style: _gaya(14, FontWeight.w400),
+                cursorColor: Colors.white,
+                keyboardType: TextInputType.url,
+                textInputAction: TextInputAction.go,
+                onSubmitted: _keAlamat,
+                decoration: InputDecoration(
+                  hintText: 'Ketik alamat atau cari…',
+                  hintStyle: _gaya(14, FontWeight.w400, _variant),
+                  prefixIcon: const Icon(Icons.lock_outline_rounded,
+                      color: _variant, size: 18),
+                  suffixIcon: IconButton(
+                    onPressed: () => _ctrl.reload(),
+                    icon: const Icon(Icons.refresh_rounded,
+                        color: _variant, size: 20),
+                  ),
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                ),
+              ),
+            ),
+          ),
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final webBebas = _p.id == 'web';
+    return Column(children: [
+      if (!widget.tertanam) _kepalaWeb(),
+      if (webBebas) _bilahAlamat(),
+      Expanded(
+        child: Stack(fit: StackFit.expand, children: [
+          WebViewWidget(controller: _ctrl),
+          if (_muat < 100)
+            const Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: LinearProgressIndicator(
+                  color: _rose, backgroundColor: Colors.transparent),
+            ),
+          if (_adaKonten)
+            Positioned(
+              right: 16,
+              bottom: 16,
+              child: FilledButton.icon(
+                onPressed: _bukaRuangBareng,
+                icon: const Icon(Icons.play_circle_fill, size: 20),
+                label: const Text('Tonton Bareng'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: _rose,
+                  foregroundColor: Colors.white,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(999)),
+                ),
+              ),
+            ),
+        ]),
+      ),
+    ]);
   }
 }
 
@@ -2299,6 +2838,24 @@ class _RuangNontonState extends State<RuangNontonPage> {
   bool disukai = false;
   bool keluarLoading = false;
 
+  // --- Mesin sinkron nobar (Firebase Realtime Database) ---
+  bool browserAktif = false;
+  WebViewController? _web;
+  bool _webSiap = false;
+  int _webMuat = 100;
+  String _urlWeb = '';
+  String _judulHalaman = '';
+  String _uid = '';
+  String _platId = 'web';
+  String _roomAktif = 'ell-ubill-berdua';
+  DatabaseReference? _refRuang;
+  StreamSubscription<DatabaseEvent>? _langgananRuang;
+  StreamSubscription<DatabaseEvent>? _langgananChat;
+  DateTime _terakhirKirim = DateTime.fromMillisecondsSinceEpoch(0);
+  bool _puterDb = false;
+  bool _bufferingDb = false;
+  double _posisiDb = 0;
+
   // Pengaturan ruang (tersimpan di ntn_ruang)
   bool modeAntre = false;
   bool sponsor = true;
@@ -2319,12 +2876,27 @@ class _RuangNontonState extends State<RuangNontonPage> {
     final d = durasi;
     posisi = d > 0 ? d * 38 ~/ 100 : 0;
     timer = Timer.periodic(const Duration(seconds: 1), (_) => _detik());
+    try {
+      _uid = FirebaseAuth.instance.currentUser?.uid;
+      _uid ??= '';
+    } catch (_) {
+      _uid = '';
+    }
+    _roomAktif = _roomIdDari(namaA, namaP);
+    _platId = video != null && video!.link.isNotEmpty
+        ? _idDariUrl(video!.link)
+        : 'web';
+    browserAktif = video != null && video!.link.isNotEmpty;
+    if (browserAktif) _siapkanWeb(video!.link);
+    _mulaiSinkron();
     _muat();
   }
 
   @override
   void dispose() {
     timer?.cancel();
+    _langgananRuang?.cancel();
+    _langgananChat?.cancel();
     _inputCtrl.dispose();
     _scrollCtrl.dispose();
     super.dispose();
@@ -2338,6 +2910,7 @@ class _RuangNontonState extends State<RuangNontonPage> {
       return;
     }
     setState(() => posisi++);
+    _kirimStatus();
   }
 
   Future<void> _muat() async {
@@ -2378,6 +2951,35 @@ class _RuangNontonState extends State<RuangNontonPage> {
       kamera = ruang['kamera'] == true;
       volume = (ruang['volume'] as num?)?.toDouble() ?? 80;
     });
+    try {
+      final uidBaru = FirebaseAuth.instance.currentUser?.uid;
+      if (uidBaru != null) _uid = uidBaru;
+    } catch (_) {}
+    _platId = video != null && video!.link.isNotEmpty
+        ? _idDariUrl(video!.link)
+        : _platId;
+    final ridBaru = _roomIdDari(namaA, namaP);
+    if (ridBaru != _roomAktif) {
+      _roomAktif = ridBaru;
+      _mulaiSinkron();
+    }
+    final vv = video;
+    if (vv != null && vv.link.isNotEmpty) {
+      _simpanKeRiwayat(vv.link, vv.judul);
+      try {
+        if (Firebase.apps.isNotEmpty) {
+          FirebaseDatabase.instance
+              .ref('watch_history/$_roomAktif')
+              .push()
+              .set({
+            'platform': _platId,
+            'videoUrl': vv.link,
+            'title': vv.judul,
+            'timestamp': ServerValue.timestamp,
+          });
+        }
+      } catch (_) {}
+    }
     _scrollBawah(langsung: true);
   }
 
@@ -2430,9 +3032,17 @@ class _RuangNontonState extends State<RuangNontonPage> {
       _toastDi(context, 'Mikrofon aktif');
       return;
     }
+    _inputCtrl.clear();
+    final ref = _refRuang;
+    if (ref != null) {
+      ref.child('messages').push().set({
+        'senderId': _uid,
+        'text': teks,
+        'timestamp': ServerValue.timestamp,
+      }).catchError((_) => null);
+    }
     setState(() {
       pesan.add({'aku': true, 'teks': teks, 'reaksi': '', 'gambar': ''});
-      _inputCtrl.clear();
     });
     _simpanPesan();
     _scrollBawah();
@@ -2475,19 +3085,38 @@ class _RuangNontonState extends State<RuangNontonPage> {
   Future<void> _gantiVideo() async {
     final v = await Navigator.push<_Video>(
       context,
-      MaterialPageRoute(builder: (_) => const PemilihPlatformPage(dariRuang: true)),
+      MaterialPageRoute(
+          builder: (_) => const PemilihPlatformPage(dariRuang: true)),
     );
     if (v == null || !mounted) return;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('ntn_videoTerakhir', jsonEncode(v.keJson()));
     if (!mounted) return;
+    final adaLink = v.link.isNotEmpty;
     setState(() {
       video = v;
+      browserAktif = adaLink;
       putar = true;
       final d = _detikDariDurasi(v.durasi);
       posisi = d > 0 ? d * 38 ~/ 100 : 0;
-      disukai = _bacaDisukai(prefs).any((e) => _kunciVideo(e) == _kunciVideo(v));
+      disukai =
+          _bacaDisukai(prefs).any((e) => _kunciVideo(e) == _kunciVideo(v));
+      if (adaLink) {
+        _platId = _idDariUrl(v.link);
+        _urlWeb = v.link;
+        _judulHalaman = v.judul;
+      }
     });
+    if (adaLink) {
+      if (_web == null) {
+        _siapkanWeb(v.link);
+      } else {
+        _web!.loadRequest(Uri.parse(
+            v.link.startsWith('http') ? v.link : 'https://${v.link}'));
+      }
+      _kirimStatus(paksa: true);
+      _simpanKeRiwayat(v.link, v.judul);
+    }
   }
 
   Future<void> _pilihGambar(ImageSource sumber) async {
@@ -2548,7 +3177,284 @@ class _RuangNontonState extends State<RuangNontonPage> {
         ]),
       );
 
+  // ---------------------------------------------------------- Sinkron nobar
+  // Semua platform web diputar di WebView yang sama di sini. JavaScript di
+  // halaman melapor lewat SyncBridge; perubahan dikirim ke Firebase
+  // Realtime Database di watch_rooms/{roomId} agar kedua akun sinkron.
+  Future<void> _kontrol(String perintah, [double detik = 0]) async {
+    final c = _web;
+    if (c == null) return;
+    try {
+      await c.runJavaScript(
+          'window.__ellCtrl && window.__ellCtrl("$perintah", $detik)');
+    } catch (_) {}
+  }
+
+  Future<double?> _posisiLokal() async {
+    final c = _web;
+    if (c == null) return null;
+    try {
+      final r = await c.runJavaScriptReturningResult(
+          "(function(){var v=document.querySelector('video')||document.querySelector('audio');return v?(v.currentTime||0):-1;})()");
+      if (r is num) return r.toDouble();
+    } catch (_) {}
+    return null;
+  }
+
+  /// Kompensasi delay jaringan: posisi tujuan = posisi pasangan ditambah
+  /// selisih waktu sejak update terakhir. Seek hanya bila meleset > 2 detik.
+  Future<void> _kompensasiPosisi(double posDb, Object? updatedAt) async {
+    final lokal = await _posisiLokal();
+    if (lokal == null || lokal < 0) return;
+    var target = posDb;
+    if (updatedAt is num) {
+      final delay =
+          (DateTime.now().millisecondsSinceEpoch - updatedAt.toInt()) /
+              1000.0;
+      if (delay > 0 && delay < 3600) target = posDb + delay;
+    }
+    if ((target - lokal).abs() > 2) _kontrol('seek', target);
+  }
+
+  void _dariJs(String pesanJs) {
+    Map<String, dynamic> m;
+    try {
+      m = Map<String, dynamic>.from(jsonDecode(pesanJs) as Map);
+    } catch (_) {
+      return;
+    }
+    final ev = (m['event'] ?? '').toString();
+    final judul = (m['title'] ?? '').toString();
+    final url = (m['url'] ?? '').toString();
+    if (judul.isNotEmpty) _judulHalaman = judul;
+    if (url.isNotEmpty) _urlWeb = url;
+    if (!mounted) return;
+    setState(() {
+      _puterDb = m['playing'] == true;
+      _bufferingDb = m['buffering'] == true;
+      _posisiDb = (m['position'] as num?)?.toDouble() ?? _posisiDb;
+      putar = _puterDb;
+    });
+    _kirimStatus(paksa: ev == 'play' || ev == 'pause' || ev == 'seek');
+  }
+
+  void _terimaStatus(Map<String, dynamic> d) {
+    final oleh = (d['updatedBy'] ?? '').toString();
+    if (oleh.isNotEmpty && oleh == _uid) return; // gema perubahan sendiri
+    final urlBaru = (d['videoUrl'] ?? '').toString();
+    final main = d['isPlaying'] == true;
+    final buf = d['isBuffering'] == true;
+    final pos = (d['positionSeconds'] as num?)?.toDouble() ?? 0;
+    if (!mounted) return;
+    setState(() {
+      _bufferingDb = buf;
+      _puterDb = main;
+      _posisiDb = pos;
+      putar = main;
+    });
+    if (browserAktif && _web != null) {
+      if (urlBaru.isNotEmpty && urlBaru != _urlWeb) {
+        _urlWeb = urlBaru;
+        _web!.loadRequest(Uri.parse(urlBaru));
+      } else {
+        if (main) {
+          _kontrol('play');
+        } else {
+          _kontrol('pause');
+        }
+        _kompensasiPosisi(pos, d['updatedAt']);
+      }
+    } else if (!browserAktif) {
+      if ((pos - posisi).abs() > 2) {
+        setState(() => posisi = pos.round());
+      }
+    }
+  }
+
+  void _kirimStatus({bool paksa = false}) {
+    final ref = _refRuang;
+    if (ref == null) return;
+    final kini = DateTime.now();
+    if (!paksa && kini.difference(_terakhirKirim).inMilliseconds < 1000) {
+      return;
+    }
+    _terakhirKirim = kini;
+    ref.update({
+      'platform': _platId,
+      'videoUrl': _urlWeb.isNotEmpty ? _urlWeb : (video?.link ?? ''),
+      'title':
+          _judulHalaman.isNotEmpty ? _judulHalaman : (video?.judul ?? ''),
+      'isPlaying': browserAktif ? _puterDb : putar,
+      'isBuffering': _bufferingDb,
+      'positionSeconds': browserAktif ? _posisiDb : posisi.toDouble(),
+      'updatedAt': ServerValue.timestamp,
+      'updatedBy': _uid,
+    }).catchError((_) => null);
+  }
+
+  void _mulaiSinkron() {
+    if (Firebase.apps.isEmpty) return;
+    try {
+      final ref = FirebaseDatabase.instance.ref('watch_rooms/$_roomAktif');
+      _refRuang = ref;
+      final rid = _roomAktif;
+      _langgananRuang?.cancel();
+      _langgananRuang = ref.onValue.listen((ev) {
+        if (rid != _roomAktif) return;
+        final v = ev.snapshot.value;
+        if (v is Map) {
+          _terimaStatus(v.map((k, val) => MapEntry(k.toString(), val)));
+        }
+      }, onError: (_) {});
+      _langgananChat?.cancel();
+      _langgananChat =
+          ref.child('messages').orderByChild('timestamp').onValue.listen(
+        (ev) {
+          if (rid != _roomAktif || !mounted) return;
+          final v = ev.snapshot.value;
+          final dariServer = <Map<String, dynamic>>[];
+          if (v is Map) {
+            v.forEach((k, val) {
+              if (val is Map) {
+                dariServer.add({
+                  'aku': val['senderId']?.toString() == _uid,
+                  'teks': (val['text'] ?? '').toString(),
+                  'reaksi': '',
+                  'gambar': '',
+                  'ts': (val['timestamp'] as num?)?.toInt() ?? 0,
+                });
+              }
+            });
+          }
+          dariServer.sort(
+              (a, b) => (a['ts'] as int).compareTo(b['ts'] as int));
+          final gambarLokal = pesan
+              .where((m) => (m['gambar'] ?? '').toString().isNotEmpty)
+              .toList();
+          setState(() => pesan = [...dariServer, ...gambarLokal]);
+          _scrollBawah();
+        },
+        onError: (_) {},
+      );
+    } catch (_) {}
+  }
+
+  void _siapkanWeb(String urlAwal) {
+    final c = WebViewController(
+      // DRM: izin media terproteksi (RESOURCE_PROTECTED_MEDIA_ID) langsung
+      // diberikan supaya Netflix/Disney+/Prime tidak layar hitam.
+      onPermissionRequest: (r) => r.grant(),
+    );
+    c
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setUserAgent(_uaChromeMobile)
+      ..setNavigationDelegate(NavigationDelegate(
+        onProgress: (prog) {
+          if (mounted) setState(() => _webMuat = prog);
+        },
+        onPageStarted: (u) {
+          _urlWeb = u;
+          if (mounted) setState(() => _webMuat = 10);
+        },
+        onPageFinished: (u) async {
+          _urlWeb = u;
+          if (mounted) setState(() => _webMuat = 100);
+          await c.runJavaScript(_jsSinkron);
+          try {
+            final t = await c.getTitle();
+            if (t != null && t.isNotEmpty) _judulHalaman = t;
+          } catch (_) {}
+          _kirimStatus(paksa: true);
+        },
+        onUrlChange: (chg) {
+          _urlWeb = chg.url;
+          _kirimStatus(paksa: true);
+        },
+      ))
+      ..addJavaScriptChannel('SyncBridge',
+          onMessageReceived: (m) => _dariJs(m.message));
+    try {
+      final plat = c.platform;
+      if (plat is AndroidWebViewController) {
+        plat.setMediaPlaybackRequiresUserGesture(false);
+      }
+    } catch (_) {}
+    final u = urlAwal.startsWith('http') ? urlAwal : 'https://$urlAwal';
+    c.loadRequest(Uri.parse(u));
+    _web = c;
+    _webSiap = true;
+  }
+
+  Widget _lencanaStatus() {
+    final teks = _bufferingDb
+        ? 'Buffering…'
+        : (_puterDb ? 'Berdua sedang memutar' : 'Jeda');
+    final warna = _bufferingDb ? _amber : (_puterDb ? _online : _variant);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: _surface.withValues(alpha: 0.6),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(color: warna, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 6),
+        Text(teks, style: _gaya(11, FontWeight.w600)),
+      ]),
+    );
+  }
+
+  Widget _pemutarWeb() {
+    final c = _web;
+    return AspectRatio(
+      aspectRatio: 16 / 9,
+      child: Container(
+        color: Colors.black,
+        child: Stack(fit: StackFit.expand, children: [
+          if (c == null)
+            const Center(child: CircularProgressIndicator(color: _rose))
+          else
+            WebViewWidget(controller: c),
+          if (_webMuat < 100)
+            const Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: LinearProgressIndicator(
+                  color: _rose, backgroundColor: Colors.transparent),
+            ),
+          Positioned(left: 10, bottom: 10, child: _lencanaStatus()),
+          if (!_puterDb && c != null)
+            Center(
+              child: Material(
+                color: Colors.white.withValues(alpha: 0.25),
+                shape: const CircleBorder(),
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () {
+                    _kontrol('play');
+                    _kirimStatus(paksa: true);
+                  },
+                  child: const SizedBox(
+                    width: 56,
+                    height: 56,
+                    child: Icon(Icons.play_arrow_rounded,
+                        color: Colors.white, size: 28),
+                  ),
+                ),
+              ),
+            ),
+        ]),
+      ),
+    );
+  }
+
   Widget _pemutar() {
+    if (browserAktif) return _pemutarWeb();
     final d = durasi;
     return AspectRatio(
       aspectRatio: 16 / 9,
@@ -2621,6 +3527,7 @@ class _RuangNontonState extends State<RuangNontonPage> {
                           return;
                         }
                         setState(() => putar = !putar);
+                        _kirimStatus(paksa: true);
                       },
                       child: SizedBox(
                         width: 56,

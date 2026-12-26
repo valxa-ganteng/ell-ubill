@@ -1715,8 +1715,14 @@ class _PemutarState extends State<_PemutarVideo> {
   @override
   void initState() {
     super.initState();
-    _web = WebViewController()
+    _web = WebViewController(
+      // Izin media terproteksi (DRM) langsung diberikan; UA Chrome Mobile
+      // terbaru supaya layanan video tidak menolak WebView-nya.
+      onPermissionRequest: (r) => r.grant(),
+    )
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setUserAgent(
+          'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.204 Mobile Safari/537.36')
       ..setBackgroundColor(Colors.black)
       ..setNavigationDelegate(
         NavigationDelegate(

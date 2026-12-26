@@ -128,6 +128,22 @@ jobs:
           sed -i '/id("com.android.application")/a\    id("com.google.gms.google-services")' android/app/build.gradle.kts
           grep -q "com.google.gms.google-services" android/settings.gradle.kts || { echo "Plugin Google gagal dipasang di settings.gradle.kts"; exit 1; }
           grep -q "com.google.gms.google-services" android/app/build.gradle.kts || { echo "Plugin Google gagal dipasang di app/build.gradle.kts"; exit 1; }
+      - name: Pasang Firebase Realtime Database
+        run: |
+          python3 - <<'PY'
+          p='android/app/build.gradle.kts'
+          s=open(p).read()
+          if 'firebase-database' not in s:
+              assert 'implementation("com.google.firebase:firebase-firestore")' in s, 'firebase-firestore tidak ketemu'
+              # Remote config dari FLUTTER_FIREBASE_CONFIG bisa tidak punya databaseURL;
+              # suntik langsung agar RTDB bisa jalan tanpa mengatur ulang FlutterFire CLI.
+              s=s.replace('implementation("com.google.firebase:firebase-firestore")', 'implementation("com.google.firebase:firebase-firestore")\n    implementation("com.google.firebase:firebase-database")', 1)
+              s=s.replace('implementation("com.google.firebase:firebase-auth")', 'implementation("com.google.firebase:firebase-auth")\n    implementation("com.google.firebase:firebase-database")', 1)
+              open(p,'w').write(s)
+              print('RTDB ditambahkan')
+          else:
+              print('RTDB sudah ada')
+          PY
       - run: flutter pub get
       - name: Bangun APK
         shell: bash
