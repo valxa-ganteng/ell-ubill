@@ -29,6 +29,7 @@ dependencies:
   webview_flutter_android: ^4.0.0
   firebase_database: ^11.3.0
   flutter_webrtc: ^1.8.0
+  wakelock_plus: ^1.2.8
   firebase_storage: ^12.3.0
 
 dev_dependencies:

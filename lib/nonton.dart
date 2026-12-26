@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
-import 'dart:ui' show ImageFilter;
+import 'dart:ui' show ImageFilter, FontFeature;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -11,6 +11,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart' show AndroidWebViewController, AndroidWebViewCookieManager;
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -75,6 +76,9 @@ class _Video {
   final String thumb;
   final String durasi;
 
+  /// Detik mulai tontonan (dari banner gabung / posisi terakhir riwayat).
+  final double posisiAwal;
+
   const _Video({
     this.id = '',
     required this.judul,
@@ -82,6 +86,7 @@ class _Video {
     this.link = '',
     this.thumb = '',
     this.durasi = '',
+    this.posisiAwal = 0,
   });
 
   Map<String, dynamic> keJson() => {
@@ -91,6 +96,7 @@ class _Video {
         'link': link,
         'thumb': thumb,
         'durasi': durasi,
+        'posisiAwal': posisiAwal,
       };
 
   factory _Video.dariJson(Map<String, dynamic> j) => _Video(
@@ -100,15 +106,23 @@ class _Video {
         link: (j['link'] ?? '').toString(),
         thumb: (j['thumb'] ?? '').toString(),
         durasi: (j['durasi'] ?? '').toString(),
+        posisiAwal: (j['posisiAwal'] as num?)?.toDouble() ?? 0,
       );
 
-  _Video salin({String? id, String? thumb}) => _Video(
+  _Video salin(
+          {String? id,
+          String? thumb,
+          String? judul,
+          String? link,
+          double? posisiAwal}) =>
+      _Video(
         id: id ?? this.id,
-        judul: judul,
+        judul: judul ?? this.judul,
         platform: platform,
-        link: link,
+        link: link ?? this.link,
         thumb: thumb ?? this.thumb,
         durasi: durasi,
+        posisiAwal: posisiAwal ?? this.posisiAwal,
       );
 }
 
@@ -120,6 +134,191 @@ String? _idYoutubeDariUri(Uri u) {
   if (u.queryParameters['v'] != null) return u.queryParameters['v'];
   if (u.pathSegments.length > 1) return u.pathSegments[1];
   return null;
+}
+
+
+/// videoId YouTube yang ketat dari link: hanya /watch?v=, /shorts/, /live/,
+/// /embed/, /v/ dan youtu.be — halaman lain (beranda, feed) bukan video.
+String? _videoIdYtDariLink(String link) {
+  final u = Uri.tryParse(link);
+  if (u == null) return null;
+  final host = u.host.toLowerCase();
+  if (host.contains('youtu.be')) {
+    return u.pathSegments.isNotEmpty ? u.pathSegments.first : null;
+  }
+  if (!host.contains('youtube.com')) return null;
+  final v = u.queryParameters['v'];
+  if (v != null && v.isNotEmpty) return v;
+  if (u.pathSegments.length >= 2 &&
+      const {'shorts', 'live', 'embed', 'v'}.contains(u.pathSegments[0])) {
+    return u.pathSegments[1];
+  }
+  return null;
+}
+
+/// Catat video YouTube ke riwayat berdua tanpa duplikat: Firestore dicek
+/// per link (update yang lama), RTDB watch_history memakai videoId
+/// sebagai kunci sehingga tontonan yang sama hanya satu catatan.
+Future<void> _catatRiwayatYt(_Video v) async {
+  try {
+    await _simpanKeRiwayat(v.link, v.judul);
+    if (Firebase.apps.isNotEmpty && v.id.isNotEmpty) {
+      final p = await _muatPasangan();
+      await FirebaseDatabase.instance
+          .ref('watch_history/${_roomIdDari(p.a, p.p)}/${v.id}')
+          .set({
+        'platform': 'youtube',
+        'videoUrl': v.link,
+        'title': v.judul,
+        'thumb': v.thumb.isNotEmpty ? v.thumb : _thumbUntuk(v.link, ''),
+        'videoId': v.id,
+        'timestamp': ServerValue.timestamp,
+        'lastPosition': v.posisiAwal,
+      });
+    }
+  } catch (_) {}
+}
+
+/// Tulis status ruang aktif langsung saat video diketuk di penjelajahan,
+/// supaya banner gabung muncul di HP pasangan seketika.
+Future<void> _tulisStatusAwalYt(_Video v) async {
+  try {
+    if (Firebase.apps.isEmpty) return;
+    final p = await _muatPasangan();
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    await FirebaseDatabase.instance
+        .ref('watch_rooms/${_roomIdDari(p.a, p.p)}')
+        .update({
+      'platform': 'youtube',
+      'videoId': v.id,
+      'videoUrl': v.link,
+      'title': v.judul,
+      'isPlaying': true,
+      'isBuffering': false,
+      'positionSeconds': v.posisiAwal,
+      'playbackRate': 1,
+      'active': true,
+      'updatedBy': uid,
+      'updatedAt': ServerValue.timestamp,
+    });
+  } catch (_) {}
+}
+
+/// Halaman HTML pemutar YouTube IFrame API: semua UI bawaan YouTube mati
+/// (controls=0, modestbranding=1, rel=0), kontrol dikendalikan Flutter
+/// lewat channel YTApi + window.__ellYtCmd.
+String _htmlPlayerYt(String videoId, double mulaiDetik, int volumeAwal) {
+  const tpl = r'''
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>
+html, body { margin: 0; padding: 0; background: #000000; width: 100%; height: 100%; overflow: hidden; }
+#p { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+iframe { width: 100%; height: 100%; border: 0; display: block; }
+</style>
+</head>
+<body>
+<div id="p"></div>
+<script src="https://www.youtube.com/iframe_api"></script>
+<script>
+var player = null;
+function kirim(o) { try { YTApi.postMessage(JSON.stringify(o)); } catch (e) {} }
+function keadaan() {
+  if (!player || !player.getPlayerState) return null;
+  var st = player.getPlayerState();
+  var t = 0, d = 0;
+  try { t = player.getCurrentTime() || 0; } catch (e) {}
+  try { d = player.getDuration() || 0; } catch (e) {}
+  var q = '';
+  try { q = player.getPlaybackQuality() || ''; } catch (e) {}
+  return {
+    event: 'tick',
+    state: st,
+    playing: st === 1,
+    buffering: (st === 3 || st === -1),
+    position: t,
+    duration: d,
+    rate: (player.getPlaybackRate ? player.getPlaybackRate() : 1),
+    volume: (player.getVolume ? player.getVolume() : 80),
+    muted: (player.isMuted ? player.isMuted() : false),
+    quality: q
+  };
+}
+function onYouTubeIframeAPIReady() {
+  player = new YT.Player('p', {
+    width: '100%',
+    height: '100%',
+    videoId: '__VIDEO_ID__',
+    playerVars: {
+      controls: 0,
+      modestbranding: 1,
+      rel: 0,
+      playsinline: 1,
+      autoplay: 1,
+      enablejsapi: 1,
+      origin: 'https://www.youtube.com'
+    },
+    events: {
+      onReady: function (e) {
+        try { e.target.setVolume(__VOL__); } catch (x) {}
+        var mulai = __START__;
+        if (mulai > 0) { try { e.target.seekTo(mulai, true); } catch (x) {} }
+        var vd = null;
+        try { vd = e.target.getVideoData(); } catch (x) {}
+        var qs = [];
+        try { qs = e.target.getAvailableQualityLevels() || []; } catch (x) {}
+        kirim({
+          event: 'ready',
+          title: vd ? (vd.title || '') : '',
+          videoId: vd ? (vd.video_id || '') : '',
+          qualities: qs
+        });
+        kirim(keadaan());
+      },
+      onStateChange: function (e) { kirim(keadaan()); },
+      onPlaybackQualityChange: function () { kirim(keadaan()); }
+    }
+  });
+}
+window.__ellYtCmd = function (cmd, arg) {
+  if (!player || !player.getPlayerState) return 'noplayer';
+  try {
+    if (cmd === 'play') { player.playVideo(); }
+    else if (cmd === 'pause') { player.pauseVideo(); }
+    else if (cmd === 'seek') { player.seekTo(parseFloat(arg) || 0, true); }
+    else if (cmd === 'volume') { player.setVolume(Math.max(0, Math.min(100, parseInt(arg) || 0))); }
+    else if (cmd === 'mute') {
+      if (arg === 'on') { player.mute(); }
+      else if (arg === 'off') { player.unMute(); }
+      else if (player.isMuted && player.isMuted()) { player.unMute(); }
+      else { player.mute(); }
+    }
+    else if (cmd === 'rate') { player.setPlaybackRate(parseFloat(arg) || 1); }
+    else if (cmd === 'quality') { if (player.setPlaybackQuality) { player.setPlaybackQuality(arg); } }
+    else if (cmd === 'cc') {
+      try {
+        if (arg === 'on') { player.setOption('captions', 'track', { languageCode: 'id' }); }
+        else { player.setOption('captions', 'track', {}); }
+      } catch (e) {}
+    }
+    else if (cmd === 'load') {
+      var parts = (arg || '').split('|');
+      player.loadVideoById({ videoId: parts[0], startSeconds: parseFloat(parts[1]) || 0 });
+    }
+  } catch (e) { return 'err'; }
+  return 'ok';
+};
+setInterval(function () { var k = keadaan(); if (k) kirim(k); }, 500);
+</script>
+</body>
+</html>
+''';
+  return tpl
+      .replaceAll('__VIDEO_ID__', videoId)
+      .replaceAll('__START__', mulaiDetik.toStringAsFixed(1))
+      .replaceAll('__VOL__', volumeAwal.toString());
 }
 
 String _sumberDariUri(Uri u) {
@@ -259,18 +458,29 @@ Future<void> _bukaDiBrowser(BuildContext context, String url) async {
 
 /// Simpan satu tontonan ke riwayat Firestore bersama. Mengembalikan pesan
 /// kesalahan, atau null kalau berhasil.
-Future<String?> _simpanKeRiwayat(String link, String judul) async {
+Future<String?> _simpanKeRiwayat(String link, String judul,
+    {double? posisi}) async {
   if (Firebase.apps.isEmpty) return 'Firebase belum tersambung';
   var teks = link.trim();
   if (!teks.startsWith('http')) teks = 'https://$teks';
   final u = Uri.tryParse(teks);
   if (u == null || !u.host.contains('.')) return 'Link belum benar';
   try {
-    await FirebaseFirestore.instance.collection('riwayat').add({
+    final col = FirebaseFirestore.instance.collection('riwayat');
+    final data = <String, dynamic>{
       'judul': judul.trim().isEmpty ? u.host : judul.trim(),
       'link': teks,
       'waktu': Timestamp.now(),
-    });
+      if (posisi != null) 'posisi': posisi,
+    };
+    // Anti-duplikat: link yang sama memperbarui catatan lama, bukan
+    // membuat entri riwayat baru setiap kali video diketuk.
+    final ada = await col.where('link', isEqualTo: teks).limit(1).get();
+    if (ada.docs.isNotEmpty) {
+      await ada.docs.first.reference.update(data);
+    } else {
+      await col.add(data);
+    }
     return null;
   } catch (_) {
     return 'Gagal menyimpan. Cek Firestore dan Rules.';
@@ -505,8 +715,12 @@ class _NontonPageState extends State<NontonPage> {
         final v = ev.snapshot.value;
         if (v is Map) {
           final m = v.map((k, val) => MapEntry(k.toString(), val));
-          if (uid.isNotEmpty &&
-              (m['updatedBy'] ?? '').toString() == uid) {
+          final peserta = m['participants'];
+          final nPeserta = peserta is Map ? peserta.length : 0;
+          final sedangAktif = m['active'] == true && nPeserta > 0;
+          if (!sedangAktif ||
+              (uid.isNotEmpty &&
+                  (m['updatedBy'] ?? '').toString() == uid)) {
             setState(() => _statusRuang = null);
           } else {
             setState(() => _statusRuang = m);
@@ -531,16 +745,18 @@ class _NontonPageState extends State<NontonPage> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Material(
-        color: _rose.withValues(alpha: 0.14),
+        color: const Color(0xFF0F0F19).withValues(alpha: 0.45),
         shape: _bentuk(16),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () => _bukaRuang(_Video(
-            id: 'bareng',
+            id: (r['videoId'] ?? 'bareng').toString(),
             judul: judul.isEmpty ? namaPlat : judul,
             platform: namaPlat,
             link: url,
             thumb: _thumbUntuk(url, ''),
+            posisiAwal:
+                (r['positionSeconds'] as num?)?.toDouble() ?? 0,
           )),
           child: Padding(
             padding: const EdgeInsets.all(14),
@@ -2049,6 +2265,7 @@ class PemilihPlatformPage extends StatefulWidget {
 class _PemilihPlatformState extends State<PemilihPlatformPage> {
   String cari = '';
   bool memuat = false;
+  String _heroDitekan = '';
   bool rayAktif = true;
   _Video? terakhir;
 
@@ -2118,14 +2335,23 @@ class _PemilihPlatformState extends State<PemilihPlatformPage> {
     Widget hero(_Platform p) => SizedBox(
           height: 168,
           child: Center(
-            child: InkWell(
-              onTap: () => _pilih(p),
-              borderRadius: BorderRadius.circular(24),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 30, vertical: 20),
-                child: Transform.scale(
-                    scale: 2.2, child: _logoPlatform(p)),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapDown: (_) => setState(() => _heroDitekan = p.id),
+              onTapUp: (_) => setState(() => _heroDitekan = ''),
+              onTapCancel: () => setState(() => _heroDitekan = ''),
+              child: InkWell(
+                onTap: () => _pilih(p),
+                borderRadius: BorderRadius.circular(24),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 30, vertical: 20),
+                  child: AnimatedScale(
+                    scale: _heroDitekan == p.id ? 2.2 * 0.94 : 2.2,
+                    duration: const Duration(milliseconds: 140),
+                    child: _logoPlatform(p),
+                  ),
+                ),
               ),
             ),
           ),
@@ -2699,6 +2925,8 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb> {
   String _url = '';
   String _judul = '';
   bool _adaKonten = false;
+  String _sudahAutoId = '';
+  bool _sedangPindah = false;
 
   _Platform get _p => widget.platform;
 
@@ -2731,6 +2959,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb> {
               _adaKonten = _miripHalamanKonten(u, _p);
             });
           }
+          _cekAutoConnect(u);
         },
         onPageFinished: (u) async {
           _url = u;
@@ -2754,6 +2983,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb> {
           if (mounted) {
             setState(() => _adaKonten = _miripHalamanKonten(u, _p));
           }
+          _cekAutoConnect(u);
         },
       ))
       ..addJavaScriptChannel('SyncBridge', onMessageReceived: (m) {
@@ -2807,6 +3037,35 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb> {
       }
     }
     _ctrl.loadRequest(Uri.parse(t));
+  }
+
+  /// Auto-connect YouTube: begitu URL video terdeteksi (/watch?v= atau
+  /// /shorts/), langsung catat riwayat, tulis status ruang, dan pindah
+  /// ke Ruang Nonton — tanpa mode nonton sendiri / tombol manual.
+  void _cekAutoConnect(String url) {
+    if (_p.id != 'youtube' || _sedangPindah) return;
+    final vid = _videoIdYtDariLink(url);
+    if (vid == null || vid.isEmpty || vid == _sudahAutoId) return;
+    _sudahAutoId = vid;
+    _sedangPindah = true;
+    final v = _Video(
+      id: vid,
+      judul: _judul.isNotEmpty ? _judul : 'YouTube',
+      platform: 'YouTube',
+      link: 'https://www.youtube.com/watch?v=$vid',
+      thumb: 'https://i.ytimg.com/vi/$vid/hqdefault.jpg',
+    );
+    _catatRiwayatYt(v);
+    _tulisStatusAwalYt(v);
+    if (!mounted) return;
+    if (widget.dariRuang) {
+      Navigator.pop(context, v);
+    } else {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => RuangNontonPage(video: v)),
+      );
+    }
   }
 
   void _bukaRuangBareng() {
@@ -2958,7 +3217,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb> {
                   child: LinearProgressIndicator(
                       color: _rose, backgroundColor: Colors.transparent),
                 ),
-              if (_adaKonten)
+              if (_adaKonten && _p.id != 'youtube')
                 Positioned(
                   right: 14,
                   bottom: 14,
@@ -3046,6 +3305,43 @@ class _RuangNontonState extends State<RuangNontonPage> {
   bool _bufferingDb = false;
   double _posisiDb = 0;
 
+  // --- Mode YouTube IFrame API ---
+  String _videoIdYt = '';
+  WebViewController? _ytCtrl;
+  bool _ytSiap = false;
+  bool _ytMain = true;
+  bool _ytBuffer = true;
+  double _ytPos = 0;
+  double _ytDur = 0;
+  double _ytRate = 1;
+  int _ytVolLokal = 80;
+  double _ytVolTerakhir = 80;
+  bool _ytBisu = false;
+  DateTime _remoteSampai = DateTime.fromMillisecondsSinceEpoch(0);
+  bool _tahanBuffer = false;
+  bool _partnerBuffer = false;
+  bool _overlayTampil = false;
+  Timer? _timerOverlay;
+  double? _geserPos;
+  String _labelGeser = '';
+  Timer? _timerLabel;
+  bool _layarPenuh = false;
+  List<String> _ytKualitas = [];
+  String _kualitasDipilih = 'auto';
+  bool _ccNyala = false;
+  int _belumDibaca = 0;
+  int _tandaBacaTs = 0;
+  bool _chatTerbuka = false;
+  String _kehadiranRoom = '';
+  StreamSubscription<DatabaseEvent>? _subPeserta;
+  int _jumlahPeserta = 0;
+  Timer? _timerLevel;
+  bool _akuBicara = false;
+  bool _pasanganBicara = false;
+  bool _sedangDuck = false;
+  bool _rayAktifYt = true;
+  DateTime _terakhirHistori = DateTime.fromMillisecondsSinceEpoch(0);
+
   // --- Suara nobar (WebRTC peer-to-peer, sinyal lewat RTDB) ---
   bool _suaraAktif = false;
   bool _suaraSambung = false;
@@ -3092,7 +3388,17 @@ class _RuangNontonState extends State<RuangNontonPage> {
         ? _idDariUrl(video!.link)
         : 'web';
     browserAktif = video != null && video!.link.isNotEmpty;
-    if (browserAktif) _siapkanWeb(video!.link);
+    _videoIdYt = video != null
+        ? (_videoIdYtDariLink(video!.link) ??
+            (video!.id.length == 11 && _platId == 'youtube'
+                ? video!.id
+                : ''))
+        : '';
+    if (browserAktif && !_modeYt) _siapkanWeb(video!.link);
+    if (_modeYt) {
+      _siapkanYt();
+      _wakelock(true);
+    }
     _mulaiSinkron();
     _muat();
   }
@@ -3102,6 +3408,20 @@ class _RuangNontonState extends State<RuangNontonPage> {
     timer?.cancel();
     _langgananRuang?.cancel();
     _langgananChat?.cancel();
+    _subPeserta?.cancel();
+    _timerOverlay?.cancel();
+    _timerLabel?.cancel();
+    _stopTimerLevel();
+    _lepasKehadiran();
+    _wakelock(false);
+    if (_layarPenuh) {
+      try {
+        SystemChrome.setPreferredOrientations(
+            [DeviceOrientation.portraitUp]);
+        SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual,
+            overlays: SystemUiOverlay.values);
+      } catch (_) {}
+    }
     _matikanSuara();
     _rendererJauh.dispose();
     _inputCtrl.dispose();
@@ -3110,6 +3430,7 @@ class _RuangNontonState extends State<RuangNontonPage> {
   }
 
   void _detik() {
+    if (_modeYt) return; // posisi YouTube digerakkan tick IFrame API
     if (!mounted || !putar || video == null) return;
     final d = durasi;
     if (d > 0 && posisi >= d) {
@@ -3157,7 +3478,11 @@ class _RuangNontonState extends State<RuangNontonPage> {
       mic = ruang['mic'] != false;
       kamera = ruang['kamera'] == true;
       volume = (ruang['volume'] as num?)?.toDouble() ?? 80;
+      _ytVolTerakhir = volume;
+      _rayAktifYt =
+          _bacaSetelan(prefs)['backgroundTheme'] != 'Gelap Pekat';
     });
+    if (_modeYt && _ytSiap) _ytCmd('volume', volume.round());
     try {
       final uidBaru = FirebaseAuth.instance.currentUser?.uid;
       if (uidBaru != null) _uid = uidBaru;
@@ -3170,19 +3495,25 @@ class _RuangNontonState extends State<RuangNontonPage> {
       _roomAktif = ridBaru;
       _mulaiSinkron();
     }
+    _pasangKehadiran();
     final vv = video;
     if (vv != null && vv.link.isNotEmpty) {
       _simpanKeRiwayat(vv.link, vv.judul);
       try {
         if (Firebase.apps.isNotEmpty) {
+          final kunciHistori = _videoIdYt.isNotEmpty
+              ? _videoIdYt
+              : 'v${vv.link.hashCode.abs()}';
           FirebaseDatabase.instance
-              .ref('watch_history/$_roomAktif')
-              .push()
+              .ref('watch_history/$_roomAktif/$kunciHistori')
               .set({
             'platform': _platId,
+            'videoId': _videoIdYt,
             'videoUrl': vv.link,
             'title': vv.judul,
+            'thumb': _thumbUntuk(vv.link, vv.thumb),
             'timestamp': ServerValue.timestamp,
+            'lastPosition': _modeYt ? _ytPos : vv.posisiAwal,
           });
         }
       } catch (_) {}
@@ -3315,7 +3646,27 @@ class _RuangNontonState extends State<RuangNontonPage> {
       }
     });
     if (adaLink) {
-      if (_web == null) {
+      final idYtBaru = _videoIdYtDariLink(v.link);
+      final platBaru = _idDariUrl(v.link);
+      if (platBaru == 'youtube' && idYtBaru != null) {
+        _videoIdYt = idYtBaru;
+        _ytPos = v.posisiAwal;
+        if (_ytCtrl == null) {
+          _siapkanYt();
+        } else {
+          _ytCmd('load', '$idYtBaru|${v.posisiAwal.toInt()}');
+        }
+        _wakelock(true);
+      } else if (_ytCtrl != null) {
+        // Pindah dari YouTube (IFrame) ke platform web lain.
+        _videoIdYt = '';
+        if (_web == null) {
+          _siapkanWeb(v.link);
+        } else {
+          _web!.loadRequest(Uri.parse(
+              v.link.startsWith('http') ? v.link : 'https://${v.link}'));
+        }
+      } else if (_web == null) {
         _siapkanWeb(v.link);
       } else {
         _web!.loadRequest(Uri.parse(
@@ -3461,6 +3812,10 @@ class _RuangNontonState extends State<RuangNontonPage> {
       _posisiDb = pos;
       putar = main;
     });
+    if (_modeYt) {
+      _terimaStatusYt(d, main, buf, pos);
+      return;
+    }
     if (browserAktif && _web != null) {
       if (urlBaru.isNotEmpty && urlBaru != _urlWeb) {
         _urlWeb = urlBaru;
@@ -3481,6 +3836,10 @@ class _RuangNontonState extends State<RuangNontonPage> {
   }
 
   void _kirimStatus({bool paksa = false}) {
+    if (_modeYt) {
+      _kirimStatusYt(paksa: paksa);
+      return;
+    }
     final ref = _refRuang;
     if (ref == null) return;
     final kini = DateTime.now();
@@ -3541,11 +3900,21 @@ class _RuangNontonState extends State<RuangNontonPage> {
               .where((m) => (m['gambar'] ?? '').toString().isNotEmpty)
               .toList();
           setState(() => pesan = [...dariServer, ...gambarLokal]);
+          if (_modeYt && !_chatTerbuka) {
+            final baru = dariServer
+                .where((m) =>
+                    m['aku'] != true && (m['ts'] as int) > _tandaBacaTs)
+                .length;
+            if (baru != _belumDibaca && mounted) {
+              setState(() => _belumDibaca = baru);
+            }
+          }
           _scrollBawah();
         },
         onError: (_) {},
       );
     } catch (_) {}
+    _pasangKehadiran();
   }
 
   void _siapkanWeb(String urlAwal) {
@@ -3654,6 +4023,7 @@ class _RuangNontonState extends State<RuangNontonPage> {
         await refKu.child('on').set(ServerValue.timestamp);
       }
       _dengarKehadiranSuara();
+      _mulaiTimerLevel();
       if (mounted) {
         setState(() {});
         _toastDi(context, 'Suara menyala, menunggu pasangan…');
@@ -3817,6 +4187,7 @@ class _RuangNontonState extends State<RuangNontonPage> {
   }
 
   Future<void> _matikanSuara() async {
+    _stopTimerLevel();
     _subSinyalSuara?.cancel();
     _subSinyalSuara = null;
     _subEsSuara?.cancel();
@@ -3850,6 +4221,940 @@ class _RuangNontonState extends State<RuangNontonPage> {
       await _refSuaraKu?.remove();
     } catch (_) {}
   }
+
+
+  // ------------------------------------------------- Mode YouTube IFrame API
+  // Ruang khusus YouTube: pemutar IFrame API tanpa UI web bawaan, overlay
+  // kontrol custom, sinkron videoId/play/pause/posisi/buffering/rate,
+  // bottom bar 2 ikon (mic + chat), kehadiran, dan audio ducking.
+
+  bool get _modeYt => _platId == 'youtube' && _videoIdYt.isNotEmpty;
+
+  Future<void> _wakelock(bool nyala) async {
+    try {
+      if (nyala) {
+        await WakelockPlus.enable();
+      } else {
+        await WakelockPlus.disable();
+      }
+    } catch (_) {}
+  }
+
+  void _siapkanYt() {
+    final mulai = video?.posisiAwal ?? 0;
+    final vol = volume.round().clamp(0, 100);
+    _ytVolTerakhir = vol.toDouble();
+    _ytVolLokal = vol;
+    final html = _htmlPlayerYt(_videoIdYt, mulai, vol);
+    final c = WebViewController(onPermissionRequest: (r) => r.grant());
+    c
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setBackgroundColor(Colors.black)
+      ..setUserAgent(_uaChromeMobile)
+      ..setNavigationDelegate(NavigationDelegate(
+        onNavigationRequest: (req) => _skemaDiizinkan(req.url)
+            ? NavigationDecision.navigate
+            : NavigationDecision.prevent,
+        onPageStarted: (u) {
+          if (mounted) setState(() => _webMuat = 10);
+        },
+        onPageFinished: (u) {
+          if (mounted) setState(() => _webMuat = 100);
+        },
+      ))
+      ..addJavaScriptChannel('YTApi',
+          onMessageReceived: (m) => _dariYt(m.message));
+    try {
+      final plat = c.platform;
+      if (plat is AndroidWebViewController) {
+        plat.setMediaPlaybackRequiresUserGesture(false);
+        _izinkanCookiePihakKetiga(c);
+      }
+    } catch (_) {}
+    c.loadDataWithBaseURL('https://www.youtube.com', html, 'text/html', 'utf8', null);
+    _ytCtrl = c;
+  }
+
+  Future<void> _ytCmd(String cmd, Object? arg) async {
+    final c = _ytCtrl;
+    if (c == null) return;
+    final argStr = arg == null ? '0' : arg.toString();
+    try {
+      await c.runJavaScript(
+          'window.__ellYtCmd && window.__ellYtCmd("$cmd", "$argStr")');
+    } catch (_) {}
+  }
+
+  /// Terima laporan pemutar IFrame: ready (judul/kualitas) dan tick
+  /// berkala (state/posisi/rate/volume). Laporan yang merupakan gema
+  /// perintah remote tidak diteruskan balik ke ruang (anti loop).
+  void _dariYt(String pesanJs) {
+    Map<String, dynamic> m;
+    try {
+      m = Map<String, dynamic>.from(jsonDecode(pesanJs) as Map);
+    } catch (_) {
+      return;
+    }
+    final ev = (m['event'] ?? '').toString();
+    if (ev == 'ready') {
+      final qs = m['qualities'];
+      if (qs is List) {
+        _ytKualitas =
+            qs.map((e) => e.toString()).where((e) => e.isNotEmpty).toList();
+      }
+      final judul = (m['title'] ?? '').toString();
+      if (mounted) setState(() => _ytSiap = true);
+      final v = video;
+      if (v != null && judul.isNotEmpty && judul != v.judul) {
+        setState(() => video = v.salin(judul: judul));
+        _catatRiwayatYt(video!);
+      }
+      _kirimStatusYt(paksa: true);
+      return;
+    }
+    final st = (m['state'] as num?)?.toInt() ?? -1;
+    final mainBaru = st == 1;
+    final bufBaru = st == 3 || st == -1;
+    final posBaru = (m['position'] as num?)?.toDouble() ?? _ytPos;
+    final durBaru = (m['duration'] as num?)?.toDouble() ?? _ytDur;
+    final rateBaru = (m['rate'] as num?)?.toDouble() ?? _ytRate;
+    final volBaru = (m['volume'] as num?)?.toInt() ?? _ytVolLokal;
+    final bisuBaru = m['muted'] == true;
+    final berubahMain = mainBaru != _ytMain;
+    if (!mounted) return;
+    setState(() {
+      _ytMain = mainBaru;
+      _ytBuffer = bufBaru;
+      _ytPos = posBaru;
+      if (durBaru > 0) _ytDur = durBaru;
+      if (rateBaru > 0) _ytRate = rateBaru;
+      _ytVolLokal = volBaru;
+      _ytBisu = bisuBaru;
+      _puterDb = mainBaru;
+      _bufferingDb = bufBaru;
+      _posisiDb = posBaru;
+      putar = mainBaru;
+    });
+    if (DateTime.now().isBefore(_remoteSampai)) return;
+    _kirimStatusYt(paksa: ev != 'tick' || berubahMain);
+  }
+
+  double _kompensasiPosisiMentah(double pos, Object? updatedAt) {
+    var target = pos;
+    if (updatedAt is num) {
+      final delay =
+          (DateTime.now().millisecondsSinceEpoch - updatedAt.toInt()) / 1000.0;
+      if (delay > 0 && delay < 3600) target = pos + delay;
+    }
+    return target;
+  }
+
+  /// Terapkan status ruang dari pasangan ke pemutar IFrame: ganti video,
+  /// play/pause, rate, tahan saat pasangan buffering, dan seek hanya bila
+  /// meleset lebih dari 2 detik (drift tolerance).
+  void _terimaStatusYt(Map<String, dynamic> d, bool main, bool buf, double pos) {
+    if (!_ytSiap) return;
+    final sekarang = DateTime.now();
+    void tandaiRemote() =>
+        _remoteSampai = sekarang.add(const Duration(milliseconds: 900));
+    final vidBaru = (d['videoId'] ?? '').toString();
+    final rateBaru = (d['playbackRate'] as num?)?.toDouble() ?? _ytRate;
+    if (vidBaru.isNotEmpty && vidBaru != _videoIdYt) {
+      _videoIdYt = vidBaru;
+      final target = _kompensasiPosisiMentah(pos, d['updatedAt']);
+      tandaiRemote();
+      _ytCmd('load', '$vidBaru|${target.toInt()}');
+      final v = video;
+      if (v != null) {
+        setState(() => video = v.salin(
+            id: vidBaru,
+            link: 'https://www.youtube.com/watch?v=$vidBaru',
+            thumb: 'https://i.ytimg.com/vi/$vidBaru/hqdefault.jpg'));
+      }
+      return;
+    }
+    _partnerBuffer = buf;
+    if (buf) {
+      if (_ytMain && !_tahanBuffer) {
+        _tahanBuffer = true;
+        tandaiRemote();
+        _ytCmd('pause', null);
+      }
+    } else {
+      if (_tahanBuffer) {
+        _tahanBuffer = false;
+        if (main && !_ytMain) {
+          tandaiRemote();
+          _ytCmd('play', null);
+        }
+      } else if (main != _ytMain) {
+        tandaiRemote();
+        _ytCmd(main ? 'play' : 'pause', null);
+      }
+    }
+    if (rateBaru > 0 && (rateBaru - _ytRate).abs() > 0.01) {
+      tandaiRemote();
+      _ytCmd('rate', rateBaru);
+    }
+    if (!buf && !_ytBuffer) {
+      final target = _kompensasiPosisiMentah(pos, d['updatedAt']);
+      if ((_ytPos - target).abs() > 2) {
+        tandaiRemote();
+        _ytCmd('seek', target);
+      }
+    }
+  }
+
+  void _kirimStatusYt({bool paksa = false}) {
+    if (!_modeYt || _tahanBuffer) return;
+    final ref = _refRuang;
+    if (ref == null) return;
+    final kini = DateTime.now();
+    if (!paksa && kini.difference(_terakhirKirim).inMilliseconds < 1000) {
+      return;
+    }
+    _terakhirKirim = kini;
+    ref.update({
+      'platform': 'youtube',
+      'videoId': _videoIdYt,
+      'videoUrl': 'https://www.youtube.com/watch?v=$_videoIdYt',
+      'title': video?.judul ?? '',
+      'isPlaying': _ytMain,
+      'isBuffering': _ytBuffer,
+      'positionSeconds': _ytPos,
+      'playbackRate': _ytRate,
+      'active': true,
+      'updatedAt': ServerValue.timestamp,
+      'updatedBy': _uid,
+    }).catchError((_) => null);
+    if (kini.difference(_terakhirHistori).inSeconds >= 15) {
+      _terakhirHistori = kini;
+      try {
+        FirebaseDatabase.instance
+            .ref('watch_history/$_roomAktif/$_videoIdYt')
+            .update({
+          'title': video?.judul ?? '',
+          'videoUrl': 'https://www.youtube.com/watch?v=$_videoIdYt',
+          'lastPosition': _ytPos,
+          'timestamp': ServerValue.timestamp,
+        }).catchError((_) => null);
+      } catch (_) {}
+    }
+  }
+
+  /// Kehadiran di ruang: node participants/{uid} dengan onDisconnect,
+  /// supaya status ruang bisa dibaca banner dan jumlah peserta nyata.
+  void _pasangKehadiran() {
+    final ref = _refRuang;
+    if (ref == null || _uid.isEmpty) return;
+    if (_kehadiranRoom != _roomAktif) {
+      _kehadiranRoom = _roomAktif;
+      try {
+        final saya = ref.child('participants/$_uid');
+        saya.onDisconnect().remove();
+        saya.set(ServerValue.timestamp).catchError((_) => null);
+      } catch (_) {}
+      _subPeserta?.cancel();
+      _subPeserta = ref.child('participants').onValue.listen((ev) {
+        final v = ev.snapshot.value;
+        final n = v is Map ? v.length : 0;
+        if (mounted && n != _jumlahPeserta) {
+          setState(() => _jumlahPeserta = n);
+        }
+      }, onError: (_) {});
+    }
+    try {
+      ref.update({'active': true}).catchError((_) => null);
+    } catch (_) {}
+  }
+
+  Future<void> _lepasKehadiran() async {
+    try {
+      final ref = _refRuang;
+      if (ref == null || _uid.isEmpty) return;
+      await ref.child('participants/$_uid').remove();
+      final snap = await ref.child('participants').get();
+      final v = snap.value;
+      if (v == null || (v is Map && v.isEmpty)) {
+        await ref.update({'active': false});
+      }
+    } catch (_) {}
+  }
+
+  void _tampilOverlayYt() {
+    if (!mounted) return;
+    setState(() => _overlayTampil = true);
+    _timerOverlay?.cancel();
+    _timerOverlay = Timer(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _overlayTampil = false);
+    });
+  }
+
+  void _ketukPlayer() {
+    if (_overlayTampil) {
+      _timerOverlay?.cancel();
+      if (mounted) setState(() => _overlayTampil = false);
+    } else {
+      _tampilOverlayYt();
+    }
+  }
+
+  void _lompatYt(int dt) {
+    var target = _ytPos + dt;
+    if (target < 0) target = 0;
+    if (_ytDur > 0 && target > _ytDur) target = _ytDur;
+    _ytCmd('seek', target);
+    if (mounted) {
+      setState(() => _labelGeser = dt < 0 ? '-10 dtk' : '+10 dtk');
+    }
+    _timerLabel?.cancel();
+    _timerLabel = Timer(const Duration(milliseconds: 650), () {
+      if (mounted) setState(() => _labelGeser = '');
+    });
+    _kirimStatusYt(paksa: true);
+    _tampilOverlayYt();
+  }
+
+  void _toggleMainYt() {
+    if (_ytMain) {
+      _ytCmd('pause', null);
+    } else {
+      _tahanBuffer = false;
+      _ytCmd('play', null);
+    }
+    _kirimStatusYt(paksa: true);
+    _tampilOverlayYt();
+  }
+
+  Future<void> _aturLayarPenuh(bool penuh) async {
+    if (mounted) setState(() => _layarPenuh = penuh);
+    try {
+      if (penuh) {
+        await SystemChrome.setPreferredOrientations([
+          DeviceOrientation.landscapeLeft,
+          DeviceOrientation.landscapeRight,
+        ]);
+        await SystemChrome.setEnabledSystemUIMode(
+            SystemUiMode.immersiveSticky);
+      } else {
+        await SystemChrome.setPreferredOrientations([
+          DeviceOrientation.portraitUp,
+        ]);
+        await SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual,
+            overlays: SystemUiOverlay.values);
+      }
+    } catch (_) {}
+    if (penuh) _tampilOverlayYt();
+  }
+
+  String _teksRate(double r) =>
+      r == r.roundToDouble() ? '${r.toInt()}x' : '${r}x';
+
+  String _fmtYt(double detik) {
+    var d = detik.round();
+    if (d < 0) d = 0;
+    final h = d ~/ 3600;
+    final m = (d % 3600) ~/ 60;
+    final s = d % 60;
+    String dua(int n) => n.toString().padLeft(2, '0');
+    return h > 0 ? '$h:${dua(m)}:${dua(s)}' : '${dua(m)}:${dua(s)}';
+  }
+
+  Widget _ikonOverlayYt(IconData ikon, double ukuran, VoidCallback onTap) =>
+      GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Icon(ikon, color: Colors.white, size: ukuran),
+        ),
+      );
+
+  Widget _seekbarYt() {
+    final posTampil = _geserPos ?? _ytPos;
+    return SizedBox(
+      height: 18,
+      child: LayoutBuilder(builder: (c, cons) {
+        final w = cons.maxWidth;
+        final p = _ytDur > 0 ? (posTampil / _ytDur).clamp(0.0, 1.0) : 0.0;
+        void geserKe(double dx) {
+          if (_ytDur <= 0) return;
+          final baru = (dx / w).clamp(0.0, 1.0) * _ytDur;
+          if (mounted) setState(() => _geserPos = baru);
+        }
+
+        void lepas() {
+          final target = _geserPos;
+          if (target != null) {
+            _ytCmd('seek', target);
+            _kirimStatusYt(paksa: true);
+          }
+          if (mounted) setState(() => _geserPos = null);
+          _tampilOverlayYt();
+        }
+
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onHorizontalDragUpdate: (d) => geserKe(d.localPosition.dx),
+          onHorizontalDragEnd: (_) => lepas(),
+          child: Stack(children: [
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 7.5,
+              child: Container(
+                height: 3,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.28),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 0,
+              top: 7.5,
+              child: Container(
+                width: w * p,
+                height: 3,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ),
+            Positioned(
+              left: (w * p).clamp(0.0, w) - 5,
+              top: 4,
+              child: Container(
+                width: 10,
+                height: 10,
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ),
+          ]),
+        );
+      }),
+    );
+  }
+
+  Widget _overlayPlayerYt(bool penuh) {
+    return Positioned.fill(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _ketukPlayer,
+        child: Container(
+          color: Colors.black.withValues(alpha: 0.45),
+          child: Stack(children: [
+            Center(
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                _ikonOverlayYt(Icons.replay_10, 36, () => _lompatYt(-10)),
+                const SizedBox(width: 36),
+                _ikonOverlayYt(
+                  _ytMain ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                  52,
+                  _toggleMainYt,
+                ),
+                const SizedBox(width: 36),
+                _ikonOverlayYt(Icons.forward_10, 36, () => _lompatYt(10)),
+              ]),
+            ),
+            Positioned(
+              left: 12,
+              right: 12,
+              bottom: 8,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                _seekbarYt(),
+                const SizedBox(height: 4),
+                Row(children: [
+                  Text(
+                    '${_fmtYt(_geserPos ?? _ytPos)} / ${_fmtYt(_ytDur)}',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  const Spacer(),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      if (_ytBisu) {
+                        _ytCmd('mute', 'off');
+                        if (_ytVolTerakhir <= 0) _ytVolTerakhir = 80;
+                        _ytCmd('volume', _ytVolTerakhir.round());
+                      } else {
+                        _ytCmd('mute', 'on');
+                      }
+                      _tampilOverlayYt();
+                    },
+                    child: Icon(
+                      _ytBisu || _ytVolLokal == 0
+                          ? Icons.volume_off_rounded
+                          : Icons.volume_up_rounded,
+                      color: Colors.white,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _popupSpeedYt,
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      const Icon(Icons.speed_rounded,
+                          color: Colors.white, size: 22),
+                      const SizedBox(width: 3),
+                      Text(_teksRate(_ytRate),
+                          style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700)),
+                    ]),
+                  ),
+                  const SizedBox(width: 12),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _popupSettingYt,
+                    child: const Icon(Icons.settings_rounded,
+                        color: Colors.white, size: 22),
+                  ),
+                  const SizedBox(width: 12),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _aturLayarPenuh(!penuh),
+                    child: Icon(
+                      penuh
+                          ? Icons.fullscreen_exit_rounded
+                          : Icons.fullscreen_rounded,
+                      color: Colors.white,
+                      size: 22,
+                    ),
+                  ),
+                ]),
+              ]),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _popupSpeedYt() async {
+    final pilih = await showModalBottomSheet<double>(
+      context: context,
+      backgroundColor: _panel,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (c) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+          child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Kecepatan putar', style: _gaya(15, FontWeight.w700)),
+                const SizedBox(height: 12),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (final r in const [0.5, 1.0, 1.25, 1.5, 2.0])
+                    ChoiceChip(
+                      label: Text(_teksRate(r)),
+                      selected: _ytRate == r,
+                      onSelected: (_) => Navigator.pop(c, r),
+                    ),
+                ]),
+              ]),
+        ),
+      ),
+    );
+    if (pilih != null) {
+      _ytCmd('rate', pilih);
+      _kirimStatusYt(paksa: true);
+    }
+    _tampilOverlayYt();
+  }
+
+  String _labelKualitas(String q) {
+    switch (q) {
+      case 'auto':
+        return 'Otomatis';
+      case 'hd2160':
+        return '2160p';
+      case 'hd1440':
+        return '1440p';
+      case 'hd1080':
+        return '1080p';
+      case 'hd720':
+        return '720p';
+      case 'large':
+        return '480p';
+      case 'medium':
+        return '360p';
+      case 'small':
+        return '240p';
+      case 'tiny':
+        return '144p';
+      default:
+        return q;
+    }
+  }
+
+  Future<void> _popupSettingYt() async {
+    final daftar = _ytKualitas.isEmpty
+        ? const ['auto', 'hd1080', 'hd720', 'large', 'medium', 'small']
+        : ['auto', ..._ytKualitas];
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: _panel,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (c) => StatefulBuilder(
+        builder: (c2, setSheet) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+            child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Kualitas video', style: _gaya(15, FontWeight.w700)),
+                  const SizedBox(height: 10),
+                  Wrap(spacing: 8, runSpacing: 8, children: [
+                    for (final q in daftar)
+                      ChoiceChip(
+                        label: Text(_labelKualitas(q)),
+                        selected: _kualitasDipilih == q,
+                        onSelected: (_) {
+                          setSheet(() => _kualitasDipilih = q);
+                          _ytCmd('quality', q);
+                        },
+                      ),
+                  ]),
+                  const SizedBox(height: 16),
+                  Row(children: [
+                    Expanded(
+                        child: Text('Subtitle / CC',
+                            style: _gaya(14, FontWeight.w600))),
+                    _sakelarKecil(_ccNyala, (v) {
+                      setSheet(() => _ccNyala = v);
+                      _ytCmd('cc', v ? 'on' : 'off');
+                    }),
+                  ]),
+                ]),
+          ),
+        ),
+      ),
+    );
+    _tampilOverlayYt();
+  }
+
+  Widget _playerYtArea({required bool penuh}) {
+    final c = _ytCtrl;
+    return ColoredBox(
+      color: Colors.black,
+      child: Stack(fit: StackFit.expand, children: [
+        if (c != null)
+          WebViewWidget(controller: c)
+        else
+          const Center(
+            child: SizedBox(
+              width: 30,
+              height: 30,
+              child: CircularProgressIndicator(
+                  color: Colors.white70, strokeWidth: 2),
+            ),
+          ),
+        LayoutBuilder(
+          builder: (ctx, cons) => GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _ketukPlayer,
+            onDoubleTapDown: (d) {
+              if (d.localPosition.dx < cons.maxWidth / 2) {
+                _lompatYt(-10);
+              } else {
+                _lompatYt(10);
+              }
+            },
+            child: const SizedBox.expand(),
+          ),
+        ),
+        if (_labelGeser.isNotEmpty)
+          Center(
+            child: Text(
+              _labelGeser,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                shadows: [Shadow(color: Colors.black54, blurRadius: 8)],
+              ),
+            ),
+          ),
+        if (!_ytSiap || _ytBuffer)
+          const Center(
+            child: SizedBox(
+              width: 30,
+              height: 30,
+              child: CircularProgressIndicator(
+                  color: Colors.white70, strokeWidth: 2),
+            ),
+          ),
+        if (_overlayTampil) _overlayPlayerYt(penuh),
+        if (_rendererSiap)
+          Positioned(
+            right: 2,
+            bottom: 2,
+            width: 2,
+            height: 2,
+            child: RTCVideoView(_rendererJauh),
+          ),
+      ]),
+    );
+  }
+
+  Widget _daftarChat() => ListView.builder(
+        controller: _scrollCtrl,
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+        itemCount: pesan.length,
+        itemBuilder: (c, i) => _barisPesan(pesan[i], i),
+      );
+
+  Future<void> _bukaChat() async {
+    _chatTerbuka = true;
+    _tandaBacaTs = DateTime.now().millisecondsSinceEpoch;
+    if (_belumDibaca != 0 && mounted) setState(() => _belumDibaca = 0);
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.78),
+      builder: (c) => Container(
+        decoration: const BoxDecoration(
+          color: _panel,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          border: Border(top: BorderSide(color: _outlineVar)),
+        ),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const SizedBox(height: 10),
+          Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.25),
+              borderRadius: BorderRadius.circular(999),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 8, 4),
+            child: Row(children: [
+              Text('Obrolan', style: _gaya(15, FontWeight.w700)),
+              const Spacer(),
+              IconButton(
+                onPressed: () => Navigator.pop(c),
+                icon: const Icon(Icons.close_rounded, color: Colors.white),
+              ),
+            ]),
+          ),
+          Flexible(child: _daftarChat()),
+          _bilahObrolan(),
+        ]),
+      ),
+    );
+    _chatTerbuka = false;
+    _tandaBacaTs = DateTime.now().millisecondsSinceEpoch;
+    if (mounted) setState(() => _belumDibaca = 0);
+  }
+
+  /// Pantau level suara mic lokal & pasangan dari statistik WebRTC:
+  /// indikator bicara untuk ikon mic, dan audio ducking (volume video
+  /// diturunkan saat pasangan berbicara).
+  void _mulaiTimerLevel() {
+    _timerLevel?.cancel();
+    _timerLevel = Timer.periodic(const Duration(milliseconds: 400), (_) async {
+      final pc = _pc;
+      if (pc == null || !_suaraAktif) return;
+      try {
+        final stats = await pc.getStats();
+        double lokal = -1, jauh = -1;
+        for (final r in stats) {
+          final v = r.values;
+          if ((v['kind'] ?? '').toString() != 'audio') continue;
+          final lvl = (v['audioLevel'] as num?)?.toDouble();
+          if (lvl == null) continue;
+          final tipe = r.type.toLowerCase();
+          if (tipe.contains('remote') || tipe.contains('inbound')) {
+            jauh = lvl;
+          } else {
+            lokal = lvl;
+          }
+        }
+        final akuBaru = lokal > 0.04;
+        final jauhBaru = jauh > 0.05;
+        if (mounted && (akuBaru != _akuBicara || jauhBaru != _pasanganBicara)) {
+          setState(() {
+            _akuBicara = akuBaru;
+            _pasanganBicara = jauhBaru;
+          });
+        } else {
+          _akuBicara = akuBaru;
+          _pasanganBicara = jauhBaru;
+        }
+        if (_modeYt) {
+          if (jauhBaru && !_sedangDuck) {
+            _sedangDuck = true;
+            if (!_ytBisu) _ytCmd('volume', (_ytVolTerakhir * 0.35).round());
+          } else if (!jauhBaru && _sedangDuck) {
+            _sedangDuck = false;
+            if (!_ytBisu) _ytCmd('volume', _ytVolTerakhir.round());
+          }
+        }
+      } catch (_) {}
+    });
+  }
+
+  void _stopTimerLevel() {
+    _timerLevel?.cancel();
+    _timerLevel = null;
+    if (_sedangDuck) {
+      _sedangDuck = false;
+      if (_modeYt && !_ytBisu) _ytCmd('volume', _ytVolTerakhir.round());
+    }
+    if (mounted && (_akuBicara || _pasanganBicara)) {
+      setState(() {
+        _akuBicara = false;
+        _pasanganBicara = false;
+      });
+    } else {
+      _akuBicara = false;
+      _pasanganBicara = false;
+    }
+  }
+
+  Widget _kepalaYt() => Container(
+        padding: EdgeInsets.fromLTRB(
+            10, 8 + MediaQuery.paddingOf(context).top, 10, 8),
+        child: Row(children: [
+          _tombolKepala(Icons.close, _keluarDialog),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              video?.judul ?? '',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: _gaya(13, FontWeight.w600),
+            ),
+          ),
+          if (_jumlahPeserta > 0) ...[
+            const Icon(Icons.group_rounded, color: _variant, size: 16),
+            const SizedBox(width: 4),
+            Text('$_jumlahPeserta',
+                style: _gaya(12, FontWeight.w600, _variant)),
+            const SizedBox(width: 4),
+          ],
+          IconButton(
+            onPressed: _gantiVideo,
+            icon: const Icon(Icons.search_rounded, color: Colors.white),
+          ),
+        ]),
+      );
+
+  /// Bottom bar minimalis khusus mode YouTube: HANYA mic + chat,
+  /// kaca transparan radius 28 di atas latar aplikasi.
+  Widget _bilahBawahYt() => Positioned(
+        left: 0,
+        right: 0,
+        bottom: 18 + MediaQuery.paddingOf(context).bottom,
+        child: Center(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0F0F19).withValues(alpha: 0.45),
+              borderRadius: BorderRadius.circular(28),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _toggleSuara,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  padding: const EdgeInsets.all(7),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: _akuBicara
+                          ? Colors.white.withValues(alpha: 0.9)
+                          : Colors.transparent,
+                      width: 1.5,
+                    ),
+                  ),
+                  child: Icon(
+                    _suaraAktif ? Icons.mic_rounded : Icons.mic_off_rounded,
+                    color: _pasanganBicara && !_akuBicara
+                        ? _cyan
+                        : Colors.white,
+                    size: 24,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 24),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _bukaChat,
+                child: Stack(clipBehavior: Clip.none, children: [
+                  const Padding(
+                    padding: EdgeInsets.all(7),
+                    child: Icon(Icons.chat_bubble_outline_rounded,
+                        color: Colors.white, size: 24),
+                  ),
+                  if (_belumDibaca > 0)
+                    Positioned(
+                      right: 3,
+                      top: 3,
+                      child: Container(
+                        width: 8,
+                        height: 8,
+                        decoration: const BoxDecoration(
+                          color: _danger,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                ]),
+              ),
+            ]),
+          ),
+        ),
+      );
+
+  Widget _buildYt(BuildContext context) {
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light
+          .copyWith(systemNavigationBarColor: Colors.black),
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        resizeToAvoidBottomInset: false,
+        body: _layarPenuh
+            ? _playerYtArea(penuh: true)
+            : Stack(children: [
+                Positioned.fill(child: _latarRay(_rayAktifYt)),
+                Column(children: [
+                  _kepalaYt(),
+                  AspectRatio(
+                    aspectRatio: 16 / 9,
+                    child: _playerYtArea(penuh: false),
+                  ),
+                  const Expanded(child: SizedBox.shrink()),
+                ]),
+                _bilahBawahYt(),
+              ]),
+      ),
+    );
+  }
+
 
   Widget _lencanaStatus() {
     final teks = _bufferingDb
@@ -4730,6 +6035,7 @@ class _RuangNontonState extends State<RuangNontonPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (_modeYt) return _buildYt(context);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
