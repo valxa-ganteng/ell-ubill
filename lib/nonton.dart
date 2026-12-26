@@ -3187,7 +3187,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
           if (mounted) setState(() => _muat = prog);
         },
         onWebResourceError: (e) {
-          if (e.isForMainFrame && mounted) {
+          if (e.isForMainFrame == true && mounted) {
             setState(() => _gagalMuat = true);
           }
         },
@@ -3511,7 +3511,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
                         ),
                         const SizedBox(width: 10),
                         FilledButton(
-                          onPressed: () _bukaDiBrowser(context, _p.urlAwal),
+                          onPressed: () => _bukaDiBrowser(context, _p.urlAwal),
                           child: const Text('Buka di browser'),
                         ),
                       ]),
