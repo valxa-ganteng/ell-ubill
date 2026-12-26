@@ -2600,10 +2600,11 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb> {
           } catch (_) {}
         },
         onUrlChange: (chg) {
-          _url = chg.url;
-          if (_p.id == 'web') _alamatCtrl.text = chg.url;
+          final u = chg.url ?? '';
+          _url = u;
+          if (_p.id == 'web') _alamatCtrl.text = u;
           if (mounted) {
-            setState(() => _adaKonten = _miripHalamanKonten(chg.url, _p));
+            setState(() => _adaKonten = _miripHalamanKonten(u, _p));
           }
         },
       ))
@@ -2877,8 +2878,8 @@ class _RuangNontonState extends State<RuangNontonPage> {
     posisi = d > 0 ? d * 38 ~/ 100 : 0;
     timer = Timer.periodic(const Duration(seconds: 1), (_) => _detik());
     try {
-      _uid = FirebaseAuth.instance.currentUser?.uid;
-      _uid ??= '';
+      final uidAwal = FirebaseAuth.instance.currentUser?.uid;
+      _uid = uidAwal ?? '';
     } catch (_) {
       _uid = '';
     }
@@ -3367,7 +3368,7 @@ class _RuangNontonState extends State<RuangNontonPage> {
           _kirimStatus(paksa: true);
         },
         onUrlChange: (chg) {
-          _urlWeb = chg.url;
+          _urlWeb = chg.url ?? _urlWeb;
           _kirimStatus(paksa: true);
         },
       ))
