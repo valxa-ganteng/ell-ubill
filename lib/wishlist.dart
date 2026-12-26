@@ -1097,6 +1097,7 @@ class _WishlistState extends State<WishlistPage> {
                     ),
         ),
       ]),
+      ]),
     );
   }
 }
