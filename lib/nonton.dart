@@ -806,7 +806,37 @@ class _NontonPageState extends State<NontonPage> {
             ),
           ]),
         ),
-        const Spacer(),
+        Expanded(
+          child: Center(
+            child: Text.rich(
+              TextSpan(children: [
+                const TextSpan(
+                    text: 'ell',
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        fontStyle: FontStyle.italic,
+                        letterSpacing: -0.5)),
+                const TextSpan(
+                    text: '&',
+                    style: TextStyle(
+                        color: _rose,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        fontStyle: FontStyle.italic)),
+                const TextSpan(
+                    text: 'ubill',
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        fontStyle: FontStyle.italic,
+                        letterSpacing: -0.5)),
+              ]),
+            ),
+          ),
+        ),
         IconButton(
           onPressed: _aktivitas,
           icon: Stack(clipBehavior: Clip.none, children: [
@@ -868,7 +898,7 @@ class _NontonPageState extends State<NontonPage> {
               Row(children: [
                 Expanded(
                   child: Text(
-                    'JAGA ${namaP.toUpperCase()} DAN ${namaA.toUpperCase()} TETAP LANGGENG',
+                    'JAGA ${namaA.toUpperCase()} & ${namaP.toUpperCase()} TETAP TERHUBUNG',
                     style: const TextStyle(
                         color: Colors.white,
                         fontSize: 13,
@@ -979,10 +1009,35 @@ class _NontonPageState extends State<NontonPage> {
                           overflow: TextOverflow.ellipsis,
                           style: _gaya(14, FontWeight.w400)),
                       Row(children: [
-                        _Avatar(huruf: _huruf(namaA), ukuran: 22, warna: _kEll, foto: fotoA),
-                        const SizedBox(width: 4),
-                        _Avatar(
-                            huruf: _huruf(namaP), ukuran: 22, warna: _kUbill, foto: fotoP),
+                        SizedBox(
+                          width: 40,
+                          height: 24,
+                          child: Stack(children: [
+                            Positioned(
+                              left: 0,
+                              child: _Avatar(
+                                  huruf: _huruf(namaA),
+                                  ukuran: 24,
+                                  warna: _kEll,
+                                  foto: fotoA),
+                            ),
+                            Positioned(
+                              left: 16,
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  border:
+                                      Border.all(color: _surface, width: 2),
+                                ),
+                                child: _Avatar(
+                                    huruf: _huruf(namaP),
+                                    ukuran: 24,
+                                    warna: _kUbill,
+                                    foto: fotoP),
+                              ),
+                            ),
+                          ]),
+                        ),
                         if (d.metadata.hasPendingWrites) ...const [
                           SizedBox(width: 8),
                           Icon(Icons.cloud_off_outlined,
@@ -1559,12 +1614,13 @@ const _semuaPlatform = [
   _Platform('disney', 'Disney+', 'disneyplus.com', 'https://www.disneyplus.com'),
   _Platform('hbomax', 'HBOmax', 'max.com', 'https://www.max.com'),
   _Platform('crunchyroll', 'Crunchyroll', 'crunchyroll.com', 'https://www.crunchyroll.com'),
+  _Platform('tubi', 'tubi', 'tubitv.com', 'https://tubitv.com'),
   _Platform('twitch', 'twitch', 'm.twitch.tv', 'https://m.twitch.tv'),
   _Platform('playlist', 'Playlist', 'Tersimpan Berdua'),
   _Platform('drive', 'Drive', 'Penyimpanan Cloud', 'https://drive.google.com'),
   _Platform('photos', 'Photos', 'Galeri Video Berdua', 'https://photos.google.com'),
   _Platform('web', 'WEB', 'Browser Bebas', 'https://www.google.com'),
-  _Platform('mixdj', 'Music DJ', 'music.dj'),
+  _Platform('mixdj', 'raveDJ', 'music.dj'),
   _Platform('karaoke', 'Karaoke', 'Nyanyi Berdua'),
   _Platform('live', 'LIVE', 'Siaran Langsung'),
   _Platform('likes', 'Likes', 'Video Disukai'),
@@ -1595,6 +1651,7 @@ String _uaUntukPlatform(String platId) {
     case 'disney':
     case 'hbomax':
     case 'crunchyroll':
+    case 'tubi':
       return _uaDesktop;
     default:
       return _uaChromeMobile;
@@ -1702,6 +1759,7 @@ String _idDariUrl(String url) {
   if (cocok('disneyplus.com') || cocok('hotstar.com')) return 'disney';
   if (cocok('max.com')) return 'hbomax';
   if (cocok('crunchyroll.com')) return 'crunchyroll';
+  if (cocok('tubitv.com')) return 'tubi';
   if (cocok('twitch.tv')) return 'twitch';
   if (cocok('soundcloud.com')) return 'soundcloud';
   if (cocok('x.com') || cocok('twitter.com')) return 'x';
@@ -1758,6 +1816,11 @@ bool _miripHalamanKonten(String url, _Platform p) {
               path.contains('/shows/'));
     case 'crunchyroll':
       return cocok('crunchyroll.com') && path.contains('/watch/');
+    case 'tubi':
+      return cocok('tubitv.com') &&
+          (path.contains('/movies/') ||
+              path.contains('/series/') ||
+              path.contains('/watch/'));
     case 'twitch':
       {
         if (!cocok('twitch.tv')) return false;
@@ -1898,6 +1961,8 @@ Widget _logoPlatform(_Platform p) {
         const SizedBox(height: 2),
         teks('Crunchyroll', 13, berat: FontWeight.w500),
       ]);
+    case 'tubi':
+      return teks('tubi', 25, berat: FontWeight.w800, renggang: -1);
     case 'twitch':
       return teks('twitch', 22, berat: FontWeight.w800, renggang: -1);
     case 'playlist':
@@ -1922,11 +1987,15 @@ Widget _logoPlatform(_Platform p) {
         teks('WEB', 17, renggang: 2),
       ]);
     case 'mixdj':
-      return Row(mainAxisSize: MainAxisSize.min, children: [
-        const Icon(Icons.headset, color: Colors.white, size: 24),
-        const SizedBox(width: 4),
-        teks('DJ', 17, berat: FontWeight.w800),
-      ]);
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          teks('rave', 24, berat: FontWeight.w800, renggang: -1),
+          const SizedBox(width: 3),
+          teks('DJ', 11, berat: FontWeight.w700),
+        ],
+      );
     case 'karaoke':
       return teks('Karaoke', 20, miring: true);
     case 'live':
@@ -2075,7 +2144,7 @@ class _PemilihPlatformState extends State<PemilihPlatformPage> {
               Expanded(
                 child: Center(
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(40, 8, 40, 96),
+                    padding: const EdgeInsets.fromLTRB(28, 8, 28, 110),
                     child: GridView.builder(
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
@@ -2083,13 +2152,16 @@ class _PemilihPlatformState extends State<PemilihPlatformPage> {
                       gridDelegate:
                           const SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: 2,
-                        mainAxisExtent: 56,
+                        mainAxisExtent: 68,
                         crossAxisSpacing: 16,
                         mainAxisSpacing: 10,
                       ),
                       itemBuilder: (_, i) => InkWell(
                         onTap: () => _pilih(tampil[i]),
-                        child: Center(child: _logoPlatform(tampil[i])),
+                        child: Center(
+                            child: Transform.scale(
+                                scale: 1.28,
+                                child: _logoPlatform(tampil[i]))),
                       ),
                     ),
                   ),
@@ -2102,15 +2174,17 @@ class _PemilihPlatformState extends State<PemilihPlatformPage> {
             bottom: 20 + MediaQuery.paddingOf(context).bottom,
             child: Material(
               color: Colors.white,
+              elevation: 6,
+              shadowColor: Colors.black45,
               shape: const CircleBorder(),
               child: InkWell(
                 customBorder: const CircleBorder(),
                 onTap: _lanjut,
                 child: const SizedBox(
-                  width: 52,
-                  height: 52,
+                  width: 64,
+                  height: 64,
                   child: Icon(Icons.chevron_right_rounded,
-                      color: _surface, size: 30),
+                      color: _surface, size: 36),
                 ),
               ),
             ),
@@ -2577,7 +2651,7 @@ class _PlatformPageState extends State<_PlatformPage> {
                       ]),
               ),
               Expanded(child: _isi()),
-              if (youtube) _tabYouTube(),
+              if (youtube && widget.platform.urlAwal.isEmpty) _tabYouTube(),
             ]),
           ),
         ]),
