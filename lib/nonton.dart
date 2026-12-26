@@ -1208,12 +1208,16 @@ class _Orb {
   const _Orb(this.x, this.y, this.r, this.cr, this.cg, this.cb, this.a);
 }
 
+// Posisi & warna cahaya latar dari referensi HTML (launcher):
+// biru #1D28C2 kanan-atas, indigo #26237A kiri-atas, ungu #4E1F6E kanan,
+// teal #1E6291 tengah, amber #A86416 kiri-bawah, ungu tua #231542 kanan-bawah.
 const _orbs = [
-  _Orb(45, 110, 200, 215, 110, 28, 0.54),
-  _Orb(310, 140, 210, 138, 38, 175, 0.55),
-  _Orb(185, 380, 220, 34, 92, 215, 0.48),
-  _Orb(75, 650, 215, 198, 102, 32, 0.48),
-  _Orb(315, 740, 210, 72, 42, 165, 0.46),
+  _Orb(359, 88, 205, 29, 40, 194, 0.85),
+  _Orb(31, 124, 195, 38, 35, 122, 0.8),
+  _Orb(328, 354, 200, 78, 31, 110, 0.75),
+  _Orb(179, 566, 205, 30, 98, 145, 0.7),
+  _Orb(23, 849, 215, 168, 100, 22, 0.75),
+  _Orb(359, 831, 210, 35, 21, 66, 0.85),
 ];
 
 const _refract = [
@@ -1291,13 +1295,14 @@ class _RayPainter extends CustomPainter {
   @override
   void paint(Canvas c, Size s) {
     final full = Offset.zero & s;
+    // Dasar referensi: #161438 -> #0E102C -> #120C29.
     c.drawRect(
       full,
       Paint()
         ..shader = const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF1B1C4B), Color(0xFF2E1854), Color(0xFF121438)],
+          colors: [Color(0xFF161438), Color(0xFF0E102C), Color(0xFF120C29)],
         ).createShader(full),
     );
 
@@ -1306,70 +1311,29 @@ class _RayPainter extends CustomPainter {
     c.translate((s.width - 390 * k) / 2, (s.height - 884 * k) / 2);
     c.scale(k);
 
+    // Cahaya radial elips yang bergerak pelan (pusat bergeser sinusoid,
+    // radius bernapas) supaya latar terasa hidup seperti aurora.
     final t = w.t;
     for (var i = 0; i < _orbs.length; i++) {
       final o = _orbs[i];
-      final cx = o.x + sin(t * 0.004 + i * 1.7) * 16;
-      final cy = o.y + cos(t * 0.003 + i * 2.3) * 16;
+      final cx = o.x + sin(t * 0.0035 + i * 1.7) * 26;
+      final cy = o.y + cos(t * 0.0028 + i * 2.3) * 20;
+      final r = o.r * (1 + 0.07 * sin(t * 0.002 + i * 2.1));
       final pusat = Offset(cx, cy);
+      c.save();
+      c.translate(pusat.dx, pusat.dy);
+      c.scale(1.45, 0.8);
+      c.translate(-pusat.dx, -pusat.dy);
       c.drawCircle(
         pusat,
-        o.r,
+        r,
         Paint()
           ..shader = RadialGradient(colors: [
             Color.fromRGBO(o.cr, o.cg, o.cb, o.a),
             Color.fromRGBO(o.cr, o.cg, o.cb, 0),
-          ]).createShader(Rect.fromCircle(center: pusat, radius: o.r)),
+          ]).createShader(Rect.fromCircle(center: pusat, radius: r)),
       );
-    }
-
-    final cat = Paint();
-    for (final b in w.beads) {
-      cat.color = _refract[b.ci].withAlpha((b.a * 255).round());
-      c.drawCircle(Offset(b.x, b.y), b.r, cat);
-      cat.color = Color.fromRGBO(255, 255, 255, b.a * 0.9);
-      c.drawCircle(
-          Offset(b.x - b.r * 0.3, b.y - b.r * 0.3), b.r * 0.35, cat);
-    }
-
-    for (final d in w.drops) {
-      final jejak = Rect.fromLTRB(d.x - d.r, d.y - d.len, d.x + d.r, d.y);
-      c.drawLine(
-        Offset(d.x, d.y - d.len),
-        Offset(d.x, d.y),
-        Paint()
-          ..strokeWidth = d.r * 0.7
-          ..strokeCap = StrokeCap.round
-          ..shader = LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Colors.white.withAlpha(0),
-              d.blob ? const Color(0x33FFA83A) : const Color(0x26FFFFFF),
-            ],
-          ).createShader(jejak),
-      );
-      final pusat = Offset(d.x, d.y);
-      c.drawCircle(
-        pusat,
-        d.r,
-        Paint()
-          ..color =
-              d.blob ? const Color(0x55FFA83A) : const Color(0x24FFFFFF),
-      );
-      c.drawCircle(
-        pusat,
-        d.r,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1
-          ..color = const Color(0x59FFFFFF),
-      );
-      c.drawCircle(
-        Offset(d.x - d.r * 0.3, d.y - d.r * 0.35),
-        d.r * 0.28,
-        Paint()..color = const Color(0xB3FFFFFF),
-      );
+      c.restore();
     }
 
     c.restore();
@@ -1747,6 +1711,38 @@ const _jsSinkron = r'''
 })();
 ''';
 
+/// CSS tema gelap ala Rave untuk m.youtube.com: latar situs dibuat
+/// transparan supaya menyatu dengan gradasi aplikasi di belakang WebView,
+/// teks & ikon menjadi putih, bilah bawah (Beranda/Shorts/Anda) kaca buram.
+const _jsTemaYoutube = r'''
+(function () {
+  var id = 'ell-tema-yt';
+  var lama = document.getElementById(id);
+  if (lama) lama.remove();
+  var s = document.createElement('style');
+  s.id = id;
+  s.textContent =
+    'html, body, ytm-app, ytm-mobile-topbar-renderer,' +
+    'ytm-browse, ytm-rich-grid-renderer, ytm-item-section-renderer,' +
+    'ytm-video-with-context-renderer, ytm-shelf-renderer,' +
+    'ytm-horizontal-list-renderer, #content, #contents {' +
+    'background-color: transparent !important;' +
+    'background: transparent !important; }' +
+    'body, ytm-app, ytm-mobile-topbar-renderer, ytm-pivot-bar-renderer,' +
+    'a, span, div, p, h1, h2, h3, .title, .metadata,' +
+    '.yt-core-attributed-string { color: #FFFFFF !important; }' +
+    'ytm-mobile-topbar-renderer svg, ytm-pivot-bar-renderer svg,' +
+    'ytm-mobile-topbar-renderer svg *, ytm-pivot-bar-renderer svg * {' +
+    'fill: #FFFFFF !important; color: #FFFFFF !important; }' +
+    'ytm-pivot-bar-renderer {' +
+    'background: rgba(15, 15, 25, 0.55) !important;' +
+    'backdrop-filter: blur(12px) !important;' +
+    '-webkit-backdrop-filter: blur(12px) !important;' +
+    'border-top: 1px solid rgba(255,255,255,0.10) !important; }';
+  (document.head || document.documentElement).appendChild(s);
+})();
+''';
+
 /// ID platform dari sebuah URL (host dicocokkan ke daftar platform).
 String _idDariUrl(String url) {
   final u = Uri.tryParse(url);
@@ -2101,11 +2097,53 @@ class _PemilihPlatformState extends State<PemilihPlatformPage> {
 
   @override
   Widget build(BuildContext context) {
+    final cariKosong = cari.trim().isEmpty;
     final tampil = _semuaPlatform
         .where((p) =>
             p.nama.toLowerCase().contains(cari.toLowerCase()) ||
             p.id.contains(cari.toLowerCase()))
         .toList();
+    final pYt = _semuaPlatform.firstWhere((p) => p.id == 'youtube');
+    final pNf = _semuaPlatform.firstWhere((p) => p.id == 'netflix');
+    final sisa = tampil
+        .where((p) => p.id != 'youtube' && p.id != 'netflix')
+        .toList();
+
+    Widget gridPlatform(List<_Platform> daftar) => GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: daftar.length,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            mainAxisExtent: 64,
+            crossAxisSpacing: 16,
+            mainAxisSpacing: 6,
+          ),
+          itemBuilder: (_, i) => InkWell(
+            onTap: () => _pilih(daftar[i]),
+            child: Center(
+                child: Transform.scale(
+                    scale: 1.12, child: _logoPlatform(daftar[i]))),
+          ),
+        );
+
+    // Dua tile raksasa ala launcher referensi: YouTube & NETFLIX.
+    Widget hero(_Platform p) => SizedBox(
+          height: 150,
+          child: Center(
+            child: InkWell(
+              onTap: () => _pilih(p),
+              borderRadius: BorderRadius.circular(24),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 30, vertical: 20),
+                child: Transform.scale(
+                    scale: 2.05, child: _logoPlatform(p)),
+              ),
+            ),
+          ),
+        );
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
@@ -2115,56 +2153,63 @@ class _PemilihPlatformState extends State<PemilihPlatformPage> {
           SafeArea(
             child: Column(children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                child: Container(
-                  height: 54,
-                  decoration: BoxDecoration(
-                    color: const Color(0x59000000),
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: const Color(0x1FFFFFFF)),
-                  ),
-                  child: TextField(
-                    onChanged: (v) => setState(() => cari = v),
-                    style: _gaya(16, FontWeight.w400),
-                    cursorColor: Colors.white,
-                    decoration: InputDecoration(
-                      hintText: 'Cari',
-                      hintStyle: _gaya(14, FontWeight.w400, _variant),
-                      prefixIcon:
-                          const Icon(Icons.search, color: Colors.white, size: 24),
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      contentPadding:
-                          const EdgeInsets.symmetric(vertical: 13),
+                padding: const EdgeInsets.fromLTRB(12, 12, 16, 8),
+                child: Row(children: [
+                  Material(
+                    color: _containerHigh,
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () => Navigator.pop(context),
+                      child: const SizedBox(
+                        width: 40,
+                        height: 40,
+                        child: Icon(Icons.chevron_left_rounded,
+                            color: Colors.white, size: 26),
+                      ),
                     ),
                   ),
-                ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Container(
+                      height: 54,
+                      decoration: BoxDecoration(
+                        color: const Color(0x59000000),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: const Color(0x1FFFFFFF)),
+                      ),
+                      child: TextField(
+                        onChanged: (v) => setState(() => cari = v),
+                        style: _gaya(16, FontWeight.w400),
+                        cursorColor: Colors.white,
+                        decoration: InputDecoration(
+                          hintText: 'Cari',
+                          hintStyle: _gaya(16, FontWeight.w400, _variant),
+                          prefixIcon: const Icon(Icons.search,
+                              color: Colors.white, size: 24),
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          contentPadding:
+                              const EdgeInsets.symmetric(vertical: 14),
+                        ),
+                      ),
+                    ),
+                  ),
+                ]),
               ),
               Expanded(
-                child: Center(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(20, 6, 20, 110),
-                    child: GridView.builder(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemCount: tampil.length,
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
-                        mainAxisExtent: 64,
-                        crossAxisSpacing: 16,
-                        mainAxisSpacing: 10,
-                      ),
-                      itemBuilder: (_, i) => InkWell(
-                        onTap: () => _pilih(tampil[i]),
-                        child: Center(
-                            child: Transform.scale(
-                                scale: 1.12,
-                                child: _logoPlatform(tampil[i]))),
-                      ),
-                    ),
-                  ),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 110),
+                  child: Column(children: [
+                    if (cariKosong) ...[
+                      hero(pYt),
+                      hero(pNf),
+                      const SizedBox(height: 12),
+                      gridPlatform(sisa),
+                    ] else
+                      gridPlatform(tampil),
+                  ]),
                 ),
               ),
             ]),
@@ -2707,6 +2752,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb> {
       onPermissionRequest: (r) => r.grant(),
     )
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setBackgroundColor(Colors.transparent)
       ..setUserAgent(_uaUntukPlatform(_p.id))
       ..setNavigationDelegate(NavigationDelegate(
         // Blokir intent://, market://, nflx:// dkk: tidak pernah ada
@@ -2731,6 +2777,9 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb> {
           _url = u;
           if (mounted) setState(() => _muat = 100);
           await _ctrl.runJavaScript(_jsSinkron);
+          if (_p.id == 'youtube') {
+            await _ctrl.runJavaScript(_jsTemaYoutube);
+          }
           _izinkanCookiePihakKetiga(_ctrl);
           try {
             final t = await _ctrl.getTitle();
@@ -2913,9 +2962,12 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb> {
         // WebView sebagai kartu melayang di atas latar gradasi kabur,
         // seperti halaman platform di Rave.
         child: Padding(
-          padding: EdgeInsets.fromLTRB(10, webBebas ? 4 : 10, 10, 10),
+          padding: _p.id == 'youtube'
+              ? EdgeInsets.zero
+              : EdgeInsets.fromLTRB(10, webBebas ? 4 : 10, 10, 10),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius:
+                BorderRadius.circular(_p.id == 'youtube' ? 0 : 18),
             child: Stack(fit: StackFit.expand, children: [
               WebViewWidget(controller: _ctrl),
               if (widget.tertanam)
@@ -3524,6 +3576,7 @@ class _RuangNontonState extends State<RuangNontonPage> {
     );
     c
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setBackgroundColor(Colors.transparent)
       ..setUserAgent(_uaUntukPlatform(_idDariUrl(urlAwal)))
       ..setNavigationDelegate(NavigationDelegate(
         onNavigationRequest: (req) => _skemaDiizinkan(req.url)
@@ -3540,6 +3593,9 @@ class _RuangNontonState extends State<RuangNontonPage> {
           _urlWeb = u;
           if (mounted) setState(() => _webMuat = 100);
           await c.runJavaScript(_jsSinkron);
+          if (_idDariUrl(u) == 'youtube') {
+            await c.runJavaScript(_jsTemaYoutube);
+          }
           _izinkanCookiePihakKetiga(c);
           try {
             final t = await c.getTitle();
