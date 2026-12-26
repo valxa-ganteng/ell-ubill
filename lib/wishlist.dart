@@ -1332,7 +1332,6 @@ class _FormState extends State<_FormWishlist> {
           ]),
         ),
       ),
-      ]),
     );
   }
 
