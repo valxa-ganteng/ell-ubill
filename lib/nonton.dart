@@ -227,6 +227,15 @@ Future<void> _tulisStatusAwalMedia(_Video v, String platId) async {
 Future<void> _tulisStatusAwalYt(_Video v) =>
     _tulisStatusAwalMedia(v, 'youtube');
 
+String _sumberDariUri(Uri u) {
+  final h = u.host.toLowerCase();
+  if (h.contains('youtu')) return 'YouTube';
+  if (h.contains('netflix')) return 'Netflix';
+  if (h.contains('primevideo')) return 'Prime';
+  if (h.contains('disney') || h.contains('hotstar')) return 'Disney+';
+  return 'Web';
+}
+
 String _thumbUntuk(String link, String thumb) {
   if (thumb.isNotEmpty) return thumb;
   final id = _idYoutubeDariUri(Uri.tryParse(link) ?? Uri());
