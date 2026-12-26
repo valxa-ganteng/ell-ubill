@@ -10,6 +10,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart'
+    show AndroidWebViewController, AndroidWebViewCookieManager;
 
 // ------------------------------------------------------------------ Warna
 // Tema vintage kertas krem: permukaan #F3E9D7, kartu ivory, tinta cokelat,
@@ -1726,8 +1728,35 @@ class _PemutarState extends State<_PemutarVideo> {
       ..setBackgroundColor(Colors.black)
       ..setNavigationDelegate(
         NavigationDelegate(
+          // Blokir intent://, market:// dkk: tidak ada ERR_UNKNOWN_URL_SCHEME.
+          onNavigationRequest: (req) {
+            final skema = Uri.tryParse(req.url)?.scheme.toLowerCase() ?? '';
+            const boleh = {
+              'http',
+              'https',
+              'about',
+              'blob',
+              'data',
+              'javascript',
+            };
+            return boleh.contains(skema)
+                ? NavigationDecision.navigate
+                : NavigationDecision.prevent;
+          },
           onProgress: (p) {
             if (mounted) setState(() => _progres = p / 100);
+            if (p == 100) {
+              // Cookie pihak ketiga diizinkan (WebView sudah terbuat).
+              try {
+                final plat = _web.platform;
+                if (plat is AndroidWebViewController) {
+                  final manajer = WebViewCookieManager().platform;
+                  if (manajer is AndroidWebViewCookieManager) {
+                    manajer.setAcceptThirdPartyCookies(plat, true);
+                  }
+                }
+              } catch (_) {}
+            }
           },
           onWebResourceError: (_) {
             if (mounted) setState(() => _progres = 1);

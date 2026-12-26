@@ -8,7 +8,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:webview_flutter/webview_flutter.dart';
-import 'package:webview_flutter_android/webview_flutter_android.dart' show AndroidWebViewController;
+import 'package:webview_flutter_android/webview_flutter_android.dart' show AndroidWebViewController, AndroidWebViewCookieManager;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -1578,6 +1578,64 @@ const _semuaPlatform = [
 const _uaChromeMobile =
     'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.204 Mobile Safari/537.36';
 
+/// UA Chrome Desktop khusus layanan streaming DRM (Netflix, Prime Video,
+/// Disney+, HBO Max, Crunchyroll). Layanan-layanan ini menolak WebView
+/// (ada penanda "; wv") lalu menendang user ke aplikasi lewat intent://
+/// yang berakhir error ERR_UNKNOWN_URL_SCHEME. Tanpa penanda itu, situs
+/// menyajikan pemutar web biasa.
+const _uaDesktop =
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+/// UA per platform: desktop untuk streaming DRM, mobile untuk sisanya
+/// (YouTube/Twitch mobile tetap enak dilihat di layar ponsel).
+String _uaUntukPlatform(String platId) {
+  switch (platId) {
+    case 'netflix':
+    case 'prime':
+    case 'disney':
+    case 'hbomax':
+    case 'crunchyroll':
+      return _uaDesktop;
+    default:
+      return _uaChromeMobile;
+  }
+}
+
+/// Skema URL yang boleh dimuat WebView. intent://, market://, nflx://,
+/// tel:, mailto: dkk diblokir dengan NavigationDecision.prevent supaya
+/// tidak pernah muncul ERR_UNKNOWN_URL_SCHEME dan user tetap di dalam
+/// aplikasi. about/blob/data/javascript tetap diizinkan karena dipakai
+/// halaman login & pemutar, bukan navigasi keluar.
+bool _skemaDiizinkan(String url) {
+  final skema = Uri.tryParse(url)?.scheme.toLowerCase() ?? '';
+  switch (skema) {
+    case 'http':
+    case 'https':
+    case 'about':
+    case 'blob':
+    case 'data':
+    case 'javascript':
+      return true;
+    default:
+      return false;
+  }
+}
+
+/// Izinkan cookie pihak ketiga supaya sesi login layanan streaming tetap
+/// nyangkut. API-nya khusus Android; diam-diam dilewati bila tak tersedia
+/// atau WebView-nya belum dibuat.
+Future<void> _izinkanCookiePihakKetiga(WebViewController c) async {
+  try {
+    final plat = c.platform;
+    if (plat is AndroidWebViewController) {
+      final manajer = WebViewCookieManager().platform;
+      if (manajer is AndroidWebViewCookieManager) {
+        await manajer.setAcceptThirdPartyCookies(plat, true);
+      }
+    }
+  } catch (_) {}
+}
+
 /// JavaScript yang disuntik ke semua WebView nobar: memantau <video>/<audio>
 /// (play, pause, waiting/buffering, seek, timeupdate berkala) lalu melapor
 /// ke Flutter lewat JavaScriptChannel `SyncBridge`. Juga memasang
@@ -2573,8 +2631,13 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb> {
       onPermissionRequest: (r) => r.grant(),
     )
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setUserAgent(_uaChromeMobile)
+      ..setUserAgent(_uaUntukPlatform(_p.id))
       ..setNavigationDelegate(NavigationDelegate(
+        // Blokir intent://, market://, nflx:// dkk: tidak pernah ada
+        // ERR_UNKNOWN_URL_SCHEME, Netflix tetap terbuka di WebView.
+        onNavigationRequest: (req) => _skemaDiizinkan(req.url)
+            ? NavigationDecision.navigate
+            : NavigationDecision.prevent,
         onProgress: (prog) {
           if (mounted) setState(() => _muat = prog);
         },
@@ -2592,6 +2655,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb> {
           _url = u;
           if (mounted) setState(() => _muat = 100);
           await _ctrl.runJavaScript(_jsSinkron);
+          _izinkanCookiePihakKetiga(_ctrl);
           try {
             final t = await _ctrl.getTitle();
             if (t != null && t.isNotEmpty && mounted) {
@@ -2630,6 +2694,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb> {
       final plat = _ctrl.platform;
       if (plat is AndroidWebViewController) {
         plat.setMediaPlaybackRequiresUserGesture(false);
+        _izinkanCookiePihakKetiga(_ctrl);
       }
     } catch (_) {}
     _url = _p.urlAwal;
@@ -3348,8 +3413,11 @@ class _RuangNontonState extends State<RuangNontonPage> {
     );
     c
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setUserAgent(_uaChromeMobile)
+      ..setUserAgent(_uaUntukPlatform(_idDariUrl(urlAwal)))
       ..setNavigationDelegate(NavigationDelegate(
+        onNavigationRequest: (req) => _skemaDiizinkan(req.url)
+            ? NavigationDecision.navigate
+            : NavigationDecision.prevent,
         onProgress: (prog) {
           if (mounted) setState(() => _webMuat = prog);
         },
@@ -3361,6 +3429,7 @@ class _RuangNontonState extends State<RuangNontonPage> {
           _urlWeb = u;
           if (mounted) setState(() => _webMuat = 100);
           await c.runJavaScript(_jsSinkron);
+          _izinkanCookiePihakKetiga(c);
           try {
             final t = await c.getTitle();
             if (t != null && t.isNotEmpty) _judulHalaman = t;
@@ -3378,6 +3447,7 @@ class _RuangNontonState extends State<RuangNontonPage> {
       final plat = c.platform;
       if (plat is AndroidWebViewController) {
         plat.setMediaPlaybackRequiresUserGesture(false);
+        _izinkanCookiePihakKetiga(c);
       }
     } catch (_) {}
     final u = urlAwal.startsWith('http') ? urlAwal : 'https://$urlAwal';
