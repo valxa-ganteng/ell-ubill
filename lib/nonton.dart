@@ -2024,7 +2024,7 @@ const _jsTemaYoutube = r'''
     } catch (e) {}
   }
 })();
-'''
+''';
 
 /// ID platform dari sebuah URL (host dicocokkan ke daftar platform).
 String _idDariUrl(String url) {
