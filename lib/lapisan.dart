@@ -514,3 +514,73 @@ Future<void> panelLapisan(
     ),
   );
 }
+
+/// Latar hangat bergerak untuk tab-tab terang (Kita, Wishlist, Profil):
+/// gradasi krem/peach/amber/rose pelan bergeser, menyatu dengan tema
+/// vintage aplikasi. Dipakai di belakang konten tiap tab.
+class LatarHangat extends StatefulWidget {
+  const LatarHangat({super.key});
+
+  @override
+  State<LatarHangat> createState() => _LatarHangatState();
+}
+
+class _LatarHangatState extends State<LatarHangat>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ger = AnimationController(
+      vsync: this, duration: const Duration(seconds: 16))
+    ..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _ger.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _ger,
+      builder: (_, __) => CustomPaint(
+        painter: _PelukisLatarHangat(_ger.value),
+        size: Size.infinite,
+      ),
+    );
+  }
+}
+
+class _PelukisLatarHangat extends CustomPainter {
+  final double t;
+  const _PelukisLatarHangat(this.t);
+
+  @override
+  void paint(Canvas c, Size s) {
+    final full = Offset.zero & s;
+    c.drawRect(full, Paint()..color = const Color(0xFFF6EFE3));
+    void blob(Offset pusat, double r, Color warna) {
+      c.drawCircle(
+        pusat,
+        r,
+        Paint()
+          ..shader = RadialGradient(colors: [
+            warna,
+            warna.withValues(alpha: 0),
+          ]).createShader(Rect.fromCircle(center: pusat, radius: r)),
+      );
+    }
+
+    final lebar = s.width;
+    final tinggi = s.height;
+    blob(Offset(lebar * (0.15 + 0.10 * t), tinggi * 0.12), lebar * 0.55,
+        const Color(0xFFE8A07D).withValues(alpha: 0.20));
+    blob(Offset(lebar * (0.90 - 0.08 * t), tinggi * (0.30 + 0.10 * t)),
+        lebar * 0.5, const Color(0xFFD9A03F).withValues(alpha: 0.16));
+    blob(Offset(lebar * (0.25 + 0.07 * t), tinggi * (0.85 - 0.06 * t)),
+        lebar * 0.6, const Color(0xFFC1664B).withValues(alpha: 0.13));
+    blob(Offset(lebar * 0.75, tinggi * 0.95), lebar * 0.45,
+        const Color(0xFFEAD9C2).withValues(alpha: 0.35));
+  }
+
+  @override
+  bool shouldRepaint(covariant _PelukisLatarHangat old) => old.t != t;
+}

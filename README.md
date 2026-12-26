@@ -34,6 +34,14 @@ Menu Firebase Console -> Realtime Database -> Rules, ganti isinya dengan:
         }
       }
     },
+    "couples": {
+      "$roomId": {
+        "profile": {
+          ".read": "auth != null",
+          ".write": "auth != null"
+        }
+      }
+    },
     "locations": {
       "$roomId": {
         ".read": "auth != null",

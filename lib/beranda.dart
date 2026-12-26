@@ -587,6 +587,7 @@ class _BerandaState extends State<BerandaPage> with TickerProviderStateMixin {
       final kecil = 28 / ukuran.maxHeight;
       final jarakBawah = ukuran.maxHeight * 0.3;
       return Stack(children: [
+        const Positioned.fill(child: LatarHangat()),
         Listener(
           onPointerMove: (e) {
             if (e.delta.distance > 1) ikut = false;

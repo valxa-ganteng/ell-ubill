@@ -790,7 +790,6 @@ class _NontonPageState extends State<NontonPage> {
 
   Widget _kepala() => Row(children: [
         GestureDetector(
-          onTap: _menuAvatar,
           child: Stack(clipBehavior: Clip.none, children: [
             _Avatar(huruf: _huruf(namaA), ukuran: 36, warna: _kEll, foto: fotoA),
             Positioned(
@@ -1740,7 +1739,20 @@ const _jsTemaYoutube = r'''
     'background: rgba(15, 15, 25, 0.55) !important;' +
     'backdrop-filter: blur(12px) !important;' +
     '-webkit-backdrop-filter: blur(12px) !important;' +
-    'border-top: 1px solid rgba(255,255,255,0.10) !important; }';
+    'border-top: 1px solid rgba(255,255,255,0.10) !important; }' +
+    'ytm-mobile-topbar-renderer { display: none !important; }' +
+    'ytm-chip-bar-renderer, #chip-bar, .chip-container {' +
+    'background: transparent !important;' +
+    'background-color: transparent !important; }' +
+    'yt-chip-shape {' +
+    'background: rgba(255,255,255,0.12) !important;' +
+    'background-color: rgba(255,255,255,0.12) !important;' +
+    'color: #FFFFFF !important;' +
+    'border: 1px solid rgba(255,255,255,0.16) !important; }' +
+    'yt-chip-shape[aria-pressed="true"], yt-chip-shape.active {' +
+    'background: #FFFFFF !important;' +
+    'background-color: #FFFFFF !important;' +
+    'color: #0E102C !important; }';
   (document.head || document.documentElement).appendChild(s);
 })();
 ''';
@@ -2099,39 +2111,12 @@ class _PemilihPlatformState extends State<PemilihPlatformPage> {
 
   @override
   Widget build(BuildContext context) {
-    final cariKosong = cari.trim().isEmpty;
-    final tampil = _semuaPlatform
-        .where((p) =>
-            p.nama.toLowerCase().contains(cari.toLowerCase()) ||
-            p.id.contains(cari.toLowerCase()))
-        .toList();
     final pYt = _semuaPlatform.firstWhere((p) => p.id == 'youtube');
     final pNf = _semuaPlatform.firstWhere((p) => p.id == 'netflix');
-    final sisa = tampil
-        .where((p) => p.id != 'youtube' && p.id != 'netflix')
-        .toList();
 
-    Widget gridPlatform(List<_Platform> daftar) => GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: daftar.length,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            mainAxisExtent: 64,
-            crossAxisSpacing: 16,
-            mainAxisSpacing: 6,
-          ),
-          itemBuilder: (_, i) => InkWell(
-            onTap: () => _pilih(daftar[i]),
-            child: Center(
-                child: Transform.scale(
-                    scale: 1.12, child: _logoPlatform(daftar[i]))),
-          ),
-        );
-
-    // Dua tile raksasa ala launcher referensi: YouTube & NETFLIX.
+    // Launcher minimalis ala referensi: dua tile raksasa saja.
     Widget hero(_Platform p) => SizedBox(
-          height: 150,
+          height: 168,
           child: Center(
             child: InkWell(
               onTap: () => _pilih(p),
@@ -2140,7 +2125,7 @@ class _PemilihPlatformState extends State<PemilihPlatformPage> {
                 padding: const EdgeInsets.symmetric(
                     horizontal: 30, vertical: 20),
                 child: Transform.scale(
-                    scale: 2.05, child: _logoPlatform(p)),
+                    scale: 2.2, child: _logoPlatform(p)),
               ),
             ),
           ),
@@ -2171,47 +2156,19 @@ class _PemilihPlatformState extends State<PemilihPlatformPage> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Container(
-                      height: 54,
-                      decoration: BoxDecoration(
-                        color: const Color(0x59000000),
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: const Color(0x1FFFFFFF)),
-                      ),
-                      child: TextField(
-                        onChanged: (v) => setState(() => cari = v),
-                        style: _gaya(16, FontWeight.w400),
-                        cursorColor: Colors.white,
-                        decoration: InputDecoration(
-                          hintText: 'Cari',
-                          hintStyle: _gaya(16, FontWeight.w400, _variant),
-                          prefixIcon: const Icon(Icons.search,
-                              color: Colors.white, size: 24),
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none,
-                          contentPadding:
-                              const EdgeInsets.symmetric(vertical: 14),
-                        ),
-                      ),
-                    ),
-                  ),
+                  const Spacer(),
                 ]),
               ),
               Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 110),
-                  child: Column(children: [
-                    if (cariKosong) ...[
+                child: Center(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 110),
+                    child: Column(children: [
                       hero(pYt),
-                      hero(pNf),
                       const SizedBox(height: 12),
-                      gridPlatform(sisa),
-                    ] else
-                      gridPlatform(tampil),
-                  ]),
+                      hero(pNf),
+                    ]),
+                  ),
                 ),
               ),
             ]),
@@ -2977,16 +2934,18 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb> {
                   left: 10,
                   top: 10,
                   child: Material(
-                    color: Colors.black.withValues(alpha: 0.45),
+                    color: Colors.white,
+                    elevation: 6,
+                    shadowColor: Colors.black45,
                     shape: const CircleBorder(),
                     child: InkWell(
                       customBorder: const CircleBorder(),
                       onTap: () => Navigator.pop(context),
                       child: const SizedBox(
-                        width: 36,
-                        height: 36,
+                        width: 38,
+                        height: 38,
                         child: Icon(Icons.chevron_left_rounded,
-                            color: Colors.white, size: 24),
+                            color: _surface, size: 26),
                       ),
                     ),
                   ),
@@ -3417,7 +3376,6 @@ class _RuangNontonState extends State<RuangNontonPage> {
         child: Row(children: [
           _tombolKepala(Icons.close, _keluarDialog),
           const SizedBox(width: 6),
-          _tombolKepala(Icons.settings_outlined, _pengaturanRuang),
           _tombolKepala(
               _suaraAktif ? Icons.mic_rounded : Icons.mic_off_rounded,
               _toggleSuara),

@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'lapisan.dart' hide ungu;
 import 'package:webview_flutter_android/webview_flutter_android.dart'
     show AndroidWebViewController, AndroidWebViewCookieManager;
 
@@ -995,7 +996,9 @@ class _WishlistState extends State<WishlistPage> {
         label: const Text('Tambah Wishlist',
             style: TextStyle(fontWeight: FontWeight.w800)),
       ),
-      body: Column(children: [
+      body: Stack(children: [
+        const Positioned.fill(child: LatarHangat()),
+        Column(children: [
         Padding(
           padding: EdgeInsets.fromLTRB(
               16, MediaQuery.paddingOf(context).top + 14, 16, 0),
@@ -1329,6 +1332,7 @@ class _FormState extends State<_FormWishlist> {
           ]),
         ),
       ),
+      ]),
     );
   }
 

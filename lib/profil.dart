@@ -1,6 +1,13 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_database/firebase_database.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'ikon.dart';
 import 'lapisan.dart' hide ungu;
 
@@ -78,10 +85,126 @@ class _ProfilPageState extends State<ProfilPage> {
       petXp = p.getInt('pet_xp') ?? 0;
       ceritaCount = jumlahCerita;
     });
+    _sinkronProfilMasuk();
   }
 
   Future<void> _simpanProfil() async {
     await prefs?.setString('profil', jsonEncode(profil));
+    _sinkronProfilKeluar();
+  }
+
+  String _roomIdProfil() {
+    String bersih(String v) =>
+        v.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+    final aa = bersih((profil['a_nama'] ?? '').toString());
+    final bb = bersih((profil['p_nama'] ?? '').toString());
+    return '${aa.isEmpty ? 'ell' : aa}-${bb.isEmpty ? 'ubill' : bb}-berdua';
+  }
+
+  Future<String?> _unggahFotoProfil(
+      String field, String room, String sisi) async {
+    try {
+      final path = (profil[field] ?? '').toString();
+      if (path.isEmpty || !File(path).existsSync()) return null;
+      final sudahPath = prefs?.getString('media_path_$sisi') ?? '';
+      final sudahUrl = prefs?.getString('media_url_$sisi') ?? '';
+      if (sudahPath == path && sudahUrl.isNotEmpty) return sudahUrl;
+      final ext =
+          path.contains('.') ? path.split('.').last.toLowerCase() : 'jpg';
+      final ref =
+          FirebaseStorage.instance.ref('profiles/$room/$sisi.$ext');
+      await ref.putFile(File(path));
+      final url = await ref.getDownloadURL();
+      await prefs?.setString('media_path_$sisi', path);
+      await prefs?.setString('media_url_$sisi', url);
+      return url;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _sinkronProfilKeluar() async {
+    try {
+      if (Firebase.apps.isEmpty) return;
+      final room = _roomIdProfil();
+      final urlA = await _unggahFotoProfil('a_foto', room, 'a') ??
+          (prefs?.getString('media_url_a') ?? '');
+      final urlB = await _unggahFotoProfil('p_foto', room, 'b') ??
+          (prefs?.getString('media_url_b') ?? '');
+      final ts = DateTime.now().millisecondsSinceEpoch;
+      await FirebaseDatabase.instance.ref('couples/$room/profile').set({
+        'a_nama': (profil['a_nama'] ?? '').toString(),
+        'p_nama': (profil['p_nama'] ?? '').toString(),
+        'jadian': jadian.toIso8601String(),
+        'a_media': urlA,
+        'p_media': urlB,
+        'ts': ts,
+      });
+      await prefs?.setInt('profil_ts', ts);
+    } catch (_) {}
+  }
+
+  Future<bool> _unduhFotoProfil(
+      String field, String url, String sisi) async {
+    try {
+      if (url.isEmpty) return false;
+      if ((prefs?.getString('media_url_$sisi') ?? '') == url) return false;
+      final ext = url.contains('.')
+          ? url.split('.').last.split('?').first.toLowerCase()
+          : 'jpg';
+      final aman =
+          {'jpg', 'jpeg', 'png', 'gif', 'webp'}.contains(ext) ? ext : 'jpg';
+      final dir = await getApplicationDocumentsDirectory();
+      final tujuan = '${dir.path}/profil_${sisi}_sinkron.$aman';
+      final client = HttpClient();
+      final req = await client.getUrl(Uri.parse(url));
+      final resp = await req.close();
+      if (resp.statusCode != 200) return false;
+      await resp.pipe(File(tujuan).openWrite());
+      await prefs?.setString('media_url_$sisi', url);
+      await prefs?.setString('media_path_$sisi', tujuan);
+      profil[field] = tujuan;
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _sinkronProfilMasuk() async {
+    try {
+      if (Firebase.apps.isEmpty) return;
+      final room = _roomIdProfil();
+      final snap =
+          await FirebaseDatabase.instance.ref('couples/$room/profile').get();
+      final v = snap.value;
+      if (v is! Map) return;
+      final tsRemote = (v['ts'] as num?)?.toInt() ?? 0;
+      final tsLokal = prefs?.getInt('profil_ts') ?? 0;
+      if (tsRemote <= tsLokal) return;
+      var berubah = false;
+      for (final k in ['a_nama', 'p_nama']) {
+        final nilai = (v[k] ?? '').toString();
+        if (nilai.isNotEmpty && profil[k] != nilai) {
+          profil[k] = nilai;
+          berubah = true;
+        }
+      }
+      final jadianRemote = DateTime.tryParse((v['jadian'] ?? '').toString());
+      if (jadianRemote != null && jadianRemote != jadian) {
+        jadian = jadianRemote;
+        await prefs?.setString('jadian', jadian.toIso8601String());
+        berubah = true;
+      }
+      berubah |= await _unduhFotoProfil(
+          'a_foto', (v['a_media'] ?? '').toString(), 'a');
+      berubah |= await _unduhFotoProfil(
+          'p_foto', (v['p_media'] ?? '').toString(), 'b');
+      await prefs?.setInt('profil_ts', tsRemote);
+      if (berubah) {
+        await prefs?.setString('profil', jsonEncode(profil));
+        if (mounted) setState(() {});
+      }
+    } catch (_) {}
   }
 
   int get _hariBersama {
@@ -245,6 +368,43 @@ class _ProfilPageState extends State<ProfilPage> {
     );
   }
 
+  Widget _fotoProfil(String prefix, Color ring, String nama) {
+    final path = (profil['${prefix}foto'] ?? '').toString();
+    if (path.isNotEmpty && File(path).existsSync()) {
+      // Image.file menganimasikan GIF secara otomatis.
+      return ClipOval(
+        child: Image.file(File(path),
+            width: 72, height: 72, fit: BoxFit.cover),
+      );
+    }
+    return CircleAvatar(
+      radius: 36,
+      backgroundColor: ring.withValues(alpha: 0.14),
+      child: Text(
+        nama.isEmpty ? '?' : nama.characters.first.toUpperCase(),
+        style:
+            TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: ring),
+      ),
+    );
+  }
+
+  Future<void> _pilihFotoProfil(String prefix) async {
+    // Tanpa resize/filter kualitas supaya GIF tetap bergerak.
+    final x = await ImagePicker().pickImage(source: ImageSource.gallery);
+    if (x == null || !mounted) return;
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      final ext =
+          x.path.contains('.') ? x.path.split('.').last.toLowerCase() : 'jpg';
+      final aman =
+          {'jpg', 'jpeg', 'png', 'gif', 'webp'}.contains(ext) ? ext : 'jpg';
+      final tujuan = '${dir.path}/profil_${prefix}foto.$aman';
+      await File(x.path).copy(tujuan);
+      setState(() => profil['${prefix}foto'] = tujuan);
+      _simpanProfil();
+    } catch (_) {}
+  }
+
   Widget _avatarCard(String prefix, String fallback, Color ring) {
     final nama = _nama(prefix, fallback);
     final lahir = DateTime.tryParse((profil['${prefix}lahir'] ?? '').toString());
@@ -254,27 +414,43 @@ class _ProfilPageState extends State<ProfilPage> {
         borderRadius: BorderRadius.circular(20),
         child: Column(
           children: [
-            Container(
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(color: ring, width: 3),
-                boxShadow: [
-                  BoxShadow(
-                    color: ring.withValues(alpha: 0.25),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: ring, width: 3),
+                    boxShadow: [
+                      BoxShadow(
+                        color: ring.withValues(alpha: 0.25),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-              child: CircleAvatar(
-                radius: 36,
-                backgroundColor: ring.withValues(alpha: 0.14),
-                child: Text(
-                  nama.characters.first.toUpperCase(),
-                  style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: ring),
+                  child: _fotoProfil(prefix, ring, nama),
                 ),
-              ),
+                Positioned(
+                  right: -2,
+                  bottom: -2,
+                  child: Material(
+                    color: ring,
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () => _pilihFotoProfil(prefix),
+                      child: const SizedBox(
+                        width: 26,
+                        height: 26,
+                        child: Icon(Icons.camera_alt_rounded,
+                            color: Colors.white, size: 14),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 8),
             Text(
@@ -360,8 +536,10 @@ class _ProfilPageState extends State<ProfilPage> {
           }),
     ]..sort((a, b) => (b['tanggal'] as DateTime).compareTo(a['tanggal'] as DateTime));
 
-    return RefreshIndicator(
-      onRefresh: _muat,
+    return Stack(children: [
+      const Positioned.fill(child: LatarHangat()),
+      RefreshIndicator(
+        onRefresh: _muat,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
         children: [
@@ -560,6 +738,7 @@ class _ProfilPageState extends State<ProfilPage> {
             ),
         ],
       ),
-    );
+      ),
+      ]);
   }
 }

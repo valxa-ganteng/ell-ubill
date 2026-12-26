@@ -1491,6 +1491,7 @@ class _LokasiState extends State<LokasiPage>
         final badan = ukuran.maxHeight;
         final jarakBawah = badan * 0.45;
         return Stack(children: [
+          const Positioned.fill(child: LatarHangat()),
           Listener(
             onPointerMove: (e) {
               if (e.delta.distance > 1) ikut = false;
