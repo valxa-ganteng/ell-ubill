@@ -95,6 +95,27 @@ jobs:
           open(p,'w').write(s)
           print(s)
           PY
+      - name: Pasang flush cookie WebView (anti-logout)
+        run: |
+          python3 - <<'PY'
+          p='android/app/src/main/kotlin/com/example/ell_ubill/MainActivity.kt'
+          s=open(p).read()
+          assert 'super.configureFlutterEngine(flutterEngine)' in s, 'configureFlutterEngine tidak ketemu'
+          s=s.replace('super.configureFlutterEngine(flutterEngine)', '''super.configureFlutterEngine(flutterEngine)
+                  try {
+                      MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "ellubill/cookieflush").setMethodCallHandler { call, result ->
+                          if (call.method == "flush") {
+                              android.webkit.CookieManager.getInstance().flush()
+                              result.success(null)
+                          } else {
+                              result.notImplemented()
+                          }
+                      }
+                  } catch (e: Exception) {
+                  }''', 1)
+          open(p,'w').write(s)
+          print('cookieflush terpasang')
+          PY
       - name: Pasang tombol Bagikan di menu share
         run: |
           python3 - <<'PY'
