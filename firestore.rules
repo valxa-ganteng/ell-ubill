@@ -1,0 +1,75 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function roomData(roomId) { return get(/databases/$(database)/documents/rooms/$(roomId)).data; }
+    function member(roomId) {
+      return signedIn() && exists(/databases/$(database)/documents/rooms/$(roomId)) && request.auth.uid in roomData(roomId).members;
+    }
+    function validName(name) { return name is string && name.size() > 0 && name.size() <= 32; }
+
+    match /rooms/{roomId} {
+      // Kode 10 karakter berfungsi sebagai undangan; daftar publik tidak diizinkan.
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['hostId', 'members', 'video', 'playback', 'createdAt', 'closed'])
+        && request.resource.data.hostId == request.auth.uid
+        && request.resource.data.members is map
+        && request.resource.data.members.size() == 1
+        && request.resource.data.members.keys().hasOnly([request.auth.uid])
+        && validName(request.resource.data.members[request.auth.uid].name)
+        && request.resource.data.video == null
+        && request.resource.data.closed == false;
+      allow update: if signedIn() && !resource.data.closed && (
+        (request.auth.uid in resource.data.members
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['video', 'playback']))
+        || (request.auth.uid in resource.data.members
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members'])
+          && request.resource.data.members.size() == resource.data.members.size()
+          && request.resource.data.members.diff(resource.data.members).affectedKeys().hasOnly([request.auth.uid])
+          && validName(request.resource.data.members[request.auth.uid].name))
+        || (!(request.auth.uid in resource.data.members)
+          && resource.data.members.size() < 2
+          && request.resource.data.members.size() == 2
+          && request.resource.data.members.keys().hasAll(resource.data.members.keys())
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members'])
+          && validName(request.resource.data.members[request.auth.uid].name))
+        || (request.auth.uid == resource.data.hostId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['closed'])
+          && request.resource.data.closed == true)
+        || (request.auth.uid == resource.data.hostId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members'])
+          && resource.data.members.size() == 2
+          && request.resource.data.members.size() == 1
+          && request.resource.data.members.keys().hasOnly([request.auth.uid]))
+      );
+      allow delete: if signedIn() && resource.data.hostId == request.auth.uid;
+    }
+
+    match /rooms/{roomId}/messages/{messageId} {
+      allow read: if member(roomId);
+      allow create: if member(roomId)
+        && request.resource.data.keys().hasOnly(['senderId', 'text', 'createdAt'])
+        && request.resource.data.senderId == request.auth.uid
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 500;
+      allow delete: if member(roomId) && (resource.data.senderId == request.auth.uid || roomData(roomId).hostId == request.auth.uid);
+    }
+
+    match /rooms/{roomId}/presence/{userId} {
+      allow read: if member(roomId);
+      allow create, update: if member(roomId) && userId == request.auth.uid
+        && request.resource.data.keys().hasOnly(['at']);
+      allow delete: if member(roomId) && userId == request.auth.uid;
+    }
+
+    match /rooms/{roomId}/signals/{userId} {
+      allow read: if member(roomId);
+      allow create, update: if member(roomId) && userId == request.auth.uid
+        && request.resource.data.keys().hasOnly(['session', 'offer', 'answer', 'forSession', 'candidates', 'updatedAt']);
+      allow delete: if member(roomId) && userId == request.auth.uid;
+    }
+  }
+}
