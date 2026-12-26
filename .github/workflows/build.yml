@@ -34,7 +34,22 @@ jobs:
           python3 scripts/siapkan_android.py
       - run: flutter pub get
       - name: Periksa kode
-        run: flutter analyze --no-fatal-infos
+        shell: bash
+        run: |
+          set +e
+          flutter analyze --no-fatal-infos > analysis.log 2>&1
+          status=$?
+          cat analysis.log
+          if [ "$status" -ne 0 ]; then
+            python3 - <<'PY'
+          import pathlib, re
+          for line in pathlib.Path('analysis.log').read_text().splitlines():
+              match = re.search(r'(error|warning) • (.*?) • (.+?):(\d+):(\d+) • (.*)', line)
+              if match:
+                  print(f'::error file={match.group(3)},line={match.group(4)}::{match.group(2)} ({match.group(6)})')
+          PY
+          fi
+          exit "$status"
       - name: Uji kode
         run: flutter test
       - name: Bangun APK

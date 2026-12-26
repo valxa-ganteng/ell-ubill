@@ -394,7 +394,7 @@ class _RoomPageState extends State<RoomPage> {
   void _ended() {
     final room = _room;
     if (room == null || room.hostId != _uid || !room.playback.playing) return;
-    unawaited(widget.service.setPlayback(widget.code, playing: false, position: room.playback.duration));
+    unawaited(widget.service.setPlayback(widget.code, playing: false, position: room.playback.duration).catchError((Object _) {}));
   }
 
   Future<void> _send([String? value]) async {
