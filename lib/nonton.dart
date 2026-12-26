@@ -68,6 +68,10 @@ String _huruf(String nama) {
 
 /// Satu video yang dipilih berdua. Dipakai untuk riwayat Firestore,
 /// contoh video di Pemilih Platform, dan yang disukai.
+/// Kontrol pemutar ditempel di atas video (true, seperti acuan) atau di
+/// bar bawah video (false) — cadangan bila kebijakan toko berubah.
+const bool _kontrolDiAtasVideo = true;
+
 class _Video {
   final String id;
   final String judul;
@@ -232,7 +236,7 @@ String _htmlPlayerYt(String videoId, double mulaiDetik, int volumeAwal) {
 <html>
 <head>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<meta name="referrer" content="origin">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <style>
 html, body { margin: 0; padding: 0; background: #000000; width: 100%; height: 100%; overflow: hidden; }
 #p { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
@@ -240,7 +244,7 @@ iframe { width: 100%; height: 100%; border: 0; display: block; }
 </style>
 </head>
 <body>
-<iframe id="p" src="https://www.youtube-nocookie.com/embed/__VIDEO_ID__?enablejsapi=1&controls=0&modestbranding=1&rel=0&playsinline=1&autoplay=1&origin=https://www.youtube.com" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen title="YouTube player"></iframe>
+<iframe id="p" src="https://www.youtube-nocookie.com/embed/__VIDEO_ID__?enablejsapi=1&controls=0&modestbranding=1&rel=0&playsinline=1&autoplay=1&origin=https://com.example.ell_ubill" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen title="YouTube player"></iframe>
 <script src="https://www.youtube.com/iframe_api"></script>
 <script>
 var player = null;
@@ -266,30 +270,37 @@ function keadaan() {
     quality: q
   };
 }
-function onYouTubeIframeAPIReady() {
+function buatPlayer() {
   player = new YT.Player('p', {
     events: {
       onReady: function (e) {
         try { e.target.setVolume(__VOL__); } catch (x) {}
-        var mulai = __START__;
+        var mulai = window.__ellLanjut || __START__;
+        window.__ellLanjut = 0;
         if (mulai > 0) { try { e.target.seekTo(mulai, true); } catch (x) {} }
         var vd = null;
         try { vd = e.target.getVideoData(); } catch (x) {}
         var qs = [];
         try { qs = e.target.getAvailableQualityLevels() || []; } catch (x) {}
+        var rs = [];
+        try { rs = e.target.getAvailablePlaybackRates() || []; } catch (x) {}
         kirim({
           event: 'ready',
           title: vd ? (vd.title || '') : '',
+          author: vd ? (vd.author || '') : '',
           videoId: vd ? (vd.video_id || '') : '',
-          qualities: qs
+          qualities: qs,
+          rates: rs
         });
         kirim(keadaan());
       },
       onStateChange: function (e) { kirim(keadaan()); },
-      onPlaybackQualityChange: function () { kirim(keadaan()); }
+      onPlaybackQualityChange: function () { kirim(keadaan()); },
+      onError: function (e) { kirim({ event: 'error', code: e.data }); }
     }
   });
 }
+function onYouTubeIframeAPIReady() { buatPlayer(); }
 window.__ellYtCmd = function (cmd, arg) {
   if (!player || !player.getPlayerState) return 'noplayer';
   try {
@@ -314,6 +325,20 @@ window.__ellYtCmd = function (cmd, arg) {
     else if (cmd === 'load') {
       var parts = (arg || '').split('|');
       player.loadVideoById({ videoId: parts[0], startSeconds: parseFloat(parts[1]) || 0 });
+    }
+    else if (cmd === 'ccload') {
+      var w = 0;
+      var main = false;
+      try { w = player.getCurrentTime() || 0; main = player.getPlayerState() === 1; } catch (e) {}
+      window.__ellLanjut = w;
+      var ifr = document.getElementById('p');
+      if (ifr) {
+        var base = ifr.src.split('?')[0];
+        var q = '?enablejsapi=1&controls=0&modestbranding=1&rel=0&playsinline=1&autoplay=' + (main ? '1' : '0') + '&origin=https://com.example.ell_ubill&start=' + Math.floor(w);
+        if (arg === 'id' || arg === 'en') q += '&cc_load_policy=1&cc_lang_pref=' + arg;
+        ifr.src = base + q;
+        setTimeout(function () { buatPlayer(); }, 80);
+      }
     }
   } catch (e) { return 'err'; }
   return 'ok';
@@ -1568,6 +1593,119 @@ class _RayPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
+/// Latar blur berat dari thumbnail video (acuan): gambar diburamkan lalu
+/// digelapkan gradien supaya teks selalu terbaca. Tanpa thumbnail:
+/// gradien abu lembut. Berfade halus saat video berganti.
+class _LatarBlurVideo extends StatelessWidget {
+  final String? thumbUrl;
+  const _LatarBlurVideo({super.key, this.thumbUrl});
+
+  @override
+  Widget build(BuildContext context) {
+    final url = thumbUrl ?? '';
+    Widget isi;
+    if (url.isEmpty) {
+      isi = Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF4A5058), Color(0xFF262A30)],
+          ),
+        ),
+      );
+    } else {
+      isi = ClipRect(
+        child: ImageFiltered(
+          imageFilter: ImageFilter.blur(sigmaX: 26, sigmaY: 26),
+          child: Transform.scale(
+            scale: 1.3,
+            child: Image.network(
+              url,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) =>
+                  Container(color: const Color(0xFF33373E)),
+            ),
+          ),
+        ),
+      );
+    }
+    return Stack(fit: StackFit.expand, children: [
+      AnimatedSwitcher(
+        duration: const Duration(milliseconds: 450),
+        child: SizedBox.expand(key: ValueKey(url), child: isi),
+      ),
+      Positioned.fill(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Colors.black.withValues(alpha: 0.32),
+                Colors.black.withValues(alpha: 0.46),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ]);
+  }
+}
+
+/// Loader lingkaran transparan dengan titik putih berdenyut (acuan 1D).
+class _LoaderNadi extends StatefulWidget {
+  final double ukuran;
+  const _LoaderNadi({super.key, this.ukuran = 56});
+
+  @override
+  State<_LoaderNadi> createState() => _LoaderNadiState();
+}
+
+class _LoaderNadiState extends State<_LoaderNadi>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ger = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 850))
+    ..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _ger.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: widget.ukuran,
+      height: widget.ukuran,
+      child: Stack(alignment: Alignment.center, children: [
+        Container(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(
+                color: Colors.white.withValues(alpha: 0.35), width: 1.5),
+          ),
+        ),
+        AnimatedBuilder(
+          animation: _ger,
+          builder: (_, __) => Transform.scale(
+            scale: 0.55 + 0.45 * _ger.value,
+            child: Container(
+              width: 11,
+              height: 11,
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
 class _RayBackground extends StatefulWidget {
   const _RayBackground();
 
@@ -1835,7 +1973,6 @@ const _uaDesktop =
 /// (YouTube/Twitch mobile tetap enak dilihat di layar ponsel).
 String _uaUntukPlatform(String platId) {
   switch (platId) {
-    case 'youtube':
     case 'netflix':
     case 'prime':
     case 'disney':
@@ -1984,7 +2121,8 @@ const _jsTemaYoutube = r'''
     var s = document.createElement('style');
     s.id = styleId;
     s.textContent =
-      'html, body, ytm-app, ytm-page-header-renderer,' +
+      'html, body, ytd-app, ytd-page-manager, #page-manager, ytm-app,' +
+      'ytm-page-header-renderer,' +
       'ytm-section-list-renderer, ytm-item-section-renderer,' +
       'ytm-browse, ytm-rich-grid-renderer, ytm-pivot-bar-renderer,' +
       'ytm-video-with-context-renderer, ytm-shelf-renderer,' +
@@ -1992,14 +2130,12 @@ const _jsTemaYoutube = r'''
       'background: transparent !important;' +
       'background-color: transparent !important; color: #FFFFFF !important; }' +
       'ytm-feed-filter-chip-bar-renderer, .chip-bar-container,' +
-      'ytm-chip-cloud-renderer, .mobile-topbar-header-content,' +
-      'ytm-mealbar-promo-renderer, ytm-promoted-sparkles-web-renderer,' +
-      '#header-bar, .sticky-player, .smartbanner,' +
-      'ytm-mobile-topbar-renderer {' +
+      'ytm-chip-cloud-renderer, .sticky-player {' +
       'display: none !important; height: 0 !important;' +
       'opacity: 0 !important; pointer-events: none !important; }' +
-      'ytm-pivot-bar-renderer {' +
+      'ytm-pivot-bar-renderer, ytm-mobile-topbar-renderer {' +
       'background: rgba(15, 15, 25, 0.35) !important;' +
+      'box-shadow: 0 -18px 24px rgba(15, 15, 25, 0.35) !important;' +
       'backdrop-filter: blur(12px) !important;' +
       '-webkit-backdrop-filter: blur(12px) !important;' +
       'border: none !important; border-top: none !important; }' +
@@ -2007,7 +2143,8 @@ const _jsTemaYoutube = r'''
       '.yt-core-attributed-string { color: #FFFFFF !important; }' +
       '.metadata, .yt-core-attributed-string a {' +
       'color: rgba(255, 255, 255, 0.72) !important; }' +
-      'ytm-pivot-bar-renderer svg, ytm-pivot-bar-renderer svg * {' +
+      'ytm-pivot-bar-renderer svg, ytm-pivot-bar-renderer svg *,' +
+      'ytm-mobile-topbar-renderer svg, ytm-mobile-topbar-renderer svg * {' +
       'fill: #FFFFFF !important; color: #FFFFFF !important; }';
     (document.head || document.documentElement).appendChild(s);
   }
@@ -2319,6 +2456,7 @@ class _PemilihPlatformState extends State<PemilihPlatformPage> {
   String cari = '';
   bool memuat = false;
   String _heroDitekan = '';
+  final _cariCtrl = TextEditingController();
   bool rayAktif = true;
   _Video? terakhir;
 
@@ -2363,6 +2501,20 @@ class _PemilihPlatformState extends State<PemilihPlatformPage> {
     if (hasil != null && widget.dariRuang) Navigator.pop(context, hasil);
   }
 
+  void _cariSubmit(String teks) {
+    final q = teks.trim();
+    final dasar = _semuaPlatform.firstWhere((p) => p.id == 'youtube');
+    if (q.isEmpty) {
+      _pilih(dasar);
+      return;
+    }
+    _pilih(_Platform(
+        'youtube',
+        'YouTube',
+        'm.youtube.com',
+        'https://m.youtube.com/results?search_query=${Uri.encodeQueryComponent(q)}'));
+  }
+
   void _lanjut() {
     if (widget.dariRuang) {
       if (terakhir == null) {
@@ -2380,12 +2532,18 @@ class _PemilihPlatformState extends State<PemilihPlatformPage> {
   }
 
   @override
+  void dispose() {
+    _cariCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final pYt = _semuaPlatform.firstWhere((p) => p.id == 'youtube');
     final pNf = _semuaPlatform.firstWhere((p) => p.id == 'netflix');
 
-    // Dua logo putih berdampingan tepat di tengah layar (YouTube kiri,
-    // Netflix kanan) di atas latar aplikasi; animasi scale 0.94 ditekan.
+    // Tile grid sumber yang benar-benar jalan (YouTube & Netflix saja),
+    // animasi scale halus saat ditekan.
     Widget logoSentuh(_Platform p) => GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapDown: (_) => setState(() => _heroDitekan = p.id),
@@ -2394,10 +2552,9 @@ class _PemilihPlatformState extends State<PemilihPlatformPage> {
           child: InkWell(
             onTap: () => _pilih(p),
             borderRadius: BorderRadius.circular(16),
-            child: Padding(
-              padding: const EdgeInsets.all(10),
+            child: Center(
               child: AnimatedScale(
-                scale: _heroDitekan == p.id ? 0.94 : 1.0,
+                scale: _heroDitekan == p.id ? 1.35 * 0.94 : 1.35,
                 duration: const Duration(milliseconds: 140),
                 child: _logoPlatform(p),
               ),
@@ -2410,7 +2567,11 @@ class _PemilihPlatformState extends State<PemilihPlatformPage> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: Stack(children: [
-          _latarRay(rayAktif),
+          Positioned.fill(
+              child: _LatarBlurVideo(
+                  thumbUrl: terakhir == null
+                      ? null
+                      : _thumbUntuk(terakhir!.link, terakhir!.thumb))),
           SafeArea(
             child: Column(children: [
               Padding(
@@ -2433,18 +2594,51 @@ class _PemilihPlatformState extends State<PemilihPlatformPage> {
                   const Spacer(),
                 ]),
               ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 2, 16, 0),
+                child: TextField(
+                  controller: _cariCtrl,
+                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                  cursorColor: Colors.white,
+                  textInputAction: TextInputAction.search,
+                  onSubmitted: _cariSubmit,
+                  decoration: InputDecoration(
+                    hintText: 'Cari di YouTube',
+                    hintStyle: const TextStyle(
+                        color: Colors.white60, fontSize: 14),
+                    prefixIcon: const Icon(Icons.search_rounded,
+                        color: Colors.white70, size: 20),
+                    filled: true,
+                    fillColor: const Color(0xFF0F0F19)
+                        .withValues(alpha: 0.35),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(999),
+                        borderSide: BorderSide(
+                            color: Colors.white.withValues(alpha: 0.12))),
+                    enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(999),
+                        borderSide: BorderSide(
+                            color: Colors.white.withValues(alpha: 0.12))),
+                    focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(999),
+                        borderSide: BorderSide(
+                            color: Colors.white.withValues(alpha: 0.35))),
+                    contentPadding:
+                        const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                ),
+              ),
               Expanded(
                 child: Center(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        logoSentuh(pYt),
-                        const SizedBox(width: 32),
-                        logoSentuh(pNf),
-                      ],
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: GridView.count(
+                      crossAxisCount: 2,
+                      shrinkWrap: true,
+                      mainAxisSpacing: 12,
+                      crossAxisSpacing: 12,
+                      childAspectRatio: 2.2,
+                      children: [logoSentuh(pYt), logoSentuh(pNf)],
                     ),
                   ),
                 ),
@@ -2452,29 +2646,8 @@ class _PemilihPlatformState extends State<PemilihPlatformPage> {
             ]),
           ),
           if (memuat)
-            Positioned.fill(
-              child: Row(children: [
-                Container(width: 2, color: Colors.white.withValues(alpha: 0.85)),
-                Expanded(
-                  child: Center(
-                    child: Container(
-                      width: 64,
-                      height: 64,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.2),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.25)),
-                      ),
-                      child: const Padding(
-                        padding: EdgeInsets.all(12),
-                        child: CircularProgressIndicator(
-                            color: Colors.white, strokeWidth: 3),
-                      ),
-                    ),
-                  ),
-                ),
-              ]),
+            const Positioned.fill(
+              child: Center(child: _LoaderNadi()),
             ),
         ]),
       ),
@@ -2500,7 +2673,25 @@ class _PlatformPageState extends State<_PlatformPage> {
   final _linkCtrl = TextEditingController();
   final _judulCtrl = TextEditingController();
   final _emailCtrl = TextEditingController(text: 'ell.ubill@gmail.com');
+  String _thumbLatar = '';
   bool menyimpan = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _muatLatar();
+  }
+
+  Future<void> _muatLatar() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final mentah = prefs.getString('ntn_videoTerakhir');
+      if (mentah == null || !mounted) return;
+      final v = _Video.dariJson(
+          Map<String, dynamic>.from(jsonDecode(mentah) as Map));
+      setState(() => _thumbLatar = _thumbUntuk(v.link, v.thumb));
+    } catch (_) {}
+  }
 
   @override
   void dispose() {
@@ -2831,7 +3022,9 @@ class _PlatformPageState extends State<_PlatformPage> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: Stack(children: [
-          _latarRay(widget.rayAktif),
+          Positioned.fill(
+              child: _LatarBlurVideo(
+                  thumbUrl: _thumbLatar.isEmpty ? null : _thumbLatar)),
           SafeArea(
             child: Column(children: [
               // Bilah atas layanan (hanya halaman bawaan; halaman web
@@ -2999,7 +3192,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
         onPageFinished: (u) async {
           _url = u;
           if (mounted) setState(() => _muat = 100);
-          await _ctrl.runJavaScript(_jsSinkron);
+          if (!(_p.id == 'netflix' && u.contains('/login'))) await _ctrl.runJavaScript(_jsSinkron);
           if (_p.id == 'youtube') {
             await _ctrl.runJavaScript(_jsTemaYoutube);
           }
@@ -3270,14 +3463,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
                     ),
                   ),
                 ),
-              if (_muat < 100)
-                const Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  child: LinearProgressIndicator(
-                      color: _rose, backgroundColor: Colors.transparent),
-                ),
+              if (_muat < 100) const Center(child: _LoaderNadi()),
               if (_adaKonten && _p.id != 'youtube' && _p.id != 'netflix')
                 Positioned(
                   right: 14,
@@ -3398,6 +3584,12 @@ class _RuangNontonState extends State<RuangNontonPage>
   Timer? _timerLabel;
   bool _layarPenuh = false;
   List<String> _ytKualitas = [];
+  List<double> _ytRatesTersedia = [];
+  String _ytAuthor = '';
+  int _ytErrorKode = 0;
+  String _ccPilihan = 'off';
+  bool _pemutarTersembunyi = false;
+  bool _gagalNf = false;
   String _kualitasDipilih = 'auto';
   bool _ccNyala = false;
   int _belumDibaca = 0;
@@ -3701,9 +3893,12 @@ class _RuangNontonState extends State<RuangNontonPage>
   }
 
   void _salinUndangan() {
-    Clipboard.setData(
-        const ClipboardData(text: 'https://ell-ubill.watch/room/privat-berdua'));
-    _toastDi(context, 'Tautan disalin');
+    final judul = video?.judul ?? '';
+    final link = video?.link ?? '';
+    Clipboard.setData(ClipboardData(
+        text:
+            'Nonton bareng di Ell & Ubill${judul.isNotEmpty ? ' — $judul' : ''}${link.isNotEmpty ? ' $link' : ''}'));
+    _toastDi(context, 'Info ruang disalin');
   }
 
   Future<void> _gantiVideo() async {
@@ -4049,6 +4244,9 @@ class _RuangNontonState extends State<RuangNontonPage>
         onProgress: (prog) {
           if (mounted) setState(() => _webMuat = prog);
         },
+        onWebResourceError: (e) {
+          if (_modeNf && mounted) setState(() => _gagalNf = true);
+        },
         onPageStarted: (u) {
           _urlWeb = u;
           if (mounted) setState(() => _webMuat = 10);
@@ -4056,8 +4254,9 @@ class _RuangNontonState extends State<RuangNontonPage>
         },
         onPageFinished: (u) async {
           _urlWeb = u;
+          if (_gagalNf) setState(() => _gagalNf = false);
           if (mounted) setState(() => _webMuat = 100);
-          await c.runJavaScript(_jsSinkron);
+          if (!(_platId == 'netflix' && u.contains('/login'))) await c.runJavaScript(_jsSinkron);
           if (_idDariUrl(u) == 'youtube') {
             await c.runJavaScript(_jsTemaYoutube);
           }
@@ -4444,7 +4643,7 @@ class _RuangNontonState extends State<RuangNontonPage>
         _izinkanCookiePihakKetiga(c);
       }
     } catch (_) {}
-    c.loadHtmlString(html, baseUrl: 'https://www.youtube.com');
+    c.loadHtmlString(html, baseUrl: 'https://com.example.ell_ubill');
     _ytCtrl = c;
   }
 
@@ -4475,14 +4674,33 @@ class _RuangNontonState extends State<RuangNontonPage>
         _ytKualitas =
             qs.map((e) => e.toString()).where((e) => e.isNotEmpty).toList();
       }
+      final rs = m['rates'];
+      if (rs is List) {
+        _ytRatesTersedia =
+            rs.map((e) => (e as num).toDouble()).where((e) => e > 0).toList();
+      }
+      final penulis = (m['author'] ?? '').toString();
+      if (penulis.isNotEmpty) _ytAuthor = penulis;
       final judul = (m['title'] ?? '').toString();
-      if (mounted) setState(() => _ytSiap = true);
+      if (mounted) setState(() { _ytSiap = true; _ytErrorKode = 0; });
       final v = video;
       if (v != null && judul.isNotEmpty && judul != v.judul) {
         setState(() => video = v.salin(judul: judul));
         _catatRiwayatYt(video!);
       }
       _kirimStatusYt(paksa: true);
+      return;
+    }
+    if (ev == 'error') {
+      final kode = (m['code'] as num?)?.toInt() ?? 0;
+      _timerOverlay?.cancel();
+      if (mounted) {
+        setState(() {
+          _ytErrorKode = kode;
+          _overlayTampil = false;
+          _ytBuffer = false;
+        });
+      }
       return;
     }
     final st = (m['state'] as num?)?.toInt() ?? -1;
@@ -4507,6 +4725,7 @@ class _RuangNontonState extends State<RuangNontonPage>
       _bufferingDb = bufBaru;
       _posisiDb = posBaru;
       putar = mainBaru;
+      if (_ytErrorKode != 0 && mainBaru) _ytErrorKode = 0;
     });
     if (DateTime.now().isBefore(_remoteSampai)) return;
     _kirimStatusYt(paksa: ev != 'tick' || berubahMain);
@@ -4714,6 +4933,7 @@ class _RuangNontonState extends State<RuangNontonPage>
 
   void _tampilOverlayYt() {
     if (!mounted) return;
+    if (_ytErrorKode != 0) return; // kartu error sedang tampil
     setState(() => _overlayTampil = true);
     _timerOverlay?.cancel();
     _timerOverlay = Timer(const Duration(seconds: 3), () {
@@ -4791,12 +5011,22 @@ class _RuangNontonState extends State<RuangNontonPage>
     return h > 0 ? '$h:${dua(m)}:${dua(s)}' : '${dua(m)}:${dua(s)}';
   }
 
-  Widget _ikonOverlayYt(IconData ikon, double ukuran, VoidCallback onTap) =>
+  Widget _ikonOverlayYt(IconData ikon, double ukuran, VoidCallback onTap,
+          {double diameter = 0}) =>
       GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Padding(
+        child: Container(
+          width: diameter > 0 ? diameter : null,
+          height: diameter > 0 ? diameter : null,
+          alignment: diameter > 0 ? Alignment.center : null,
           padding: const EdgeInsets.all(8),
+          decoration: diameter > 0
+              ? BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.35),
+                  shape: BoxShape.circle,
+                )
+              : null,
           child: Icon(ikon, color: Colors.white, size: ukuran),
         ),
       );
@@ -4871,7 +5101,215 @@ class _RuangNontonState extends State<RuangNontonPage>
     );
   }
 
+  /// Pil kaca kecil untuk kontrol pojok pemutar (acuan 2A/3A).
+  Widget _pilKontrol(Widget child) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.45),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+        ),
+        child: child,
+      );
+
+  void _toggleBisuVideo() {
+    if (_pBisu) {
+      if (_modeYt) {
+        _ytCmd('mute', 'off');
+        if (_ytVolTerakhir <= 0) _ytVolTerakhir = 80;
+        _ytCmd('volume', _ytVolTerakhir.round());
+      } else {
+        _kontrol('mute', 0);
+        if (_nfVolTerakhir <= 0) _nfVolTerakhir = 80;
+        _kontrol('volume', _nfVolTerakhir);
+      }
+    } else {
+      if (_modeYt) {
+        _ytCmd('mute', 'on');
+      } else {
+        _kontrol('mute', 1);
+      }
+    }
+    _tampilOverlayYt();
+  }
+
+  /// Pil kiri atas: kecepatan, suka, berikutnya, speaker video,
+  /// + mic obrolan saat layar penuh.
+  Widget _pilKiriAtas(bool penuh) => _pilKontrol(
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          GestureDetector(
+            onTap: _popupSettingTerpadu,
+            child: Text(_teksRate(_pRate),
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700)),
+          ),
+          const SizedBox(width: 12),
+          GestureDetector(
+            onTap: _sukaToggle,
+            child: Icon(
+              disukai ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+              color: disukai ? _rose : Colors.white,
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 12),
+          GestureDetector(
+            onTap: _gantiVideo,
+            child: const Icon(Icons.skip_next_rounded,
+                color: Colors.white, size: 20),
+          ),
+          const SizedBox(width: 12),
+          GestureDetector(
+            onTap: _toggleBisuVideo,
+            child: Icon(
+              _pBisu ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+              color: Colors.white,
+              size: 20,
+            ),
+          ),
+          if (penuh) ...[
+            const SizedBox(width: 12),
+            GestureDetector(
+              onTap: _toggleSuara,
+              child: Icon(
+                _suaraAktif ? Icons.mic_rounded : Icons.mic_off_rounded,
+                color: Colors.white,
+                size: 20,
+              ),
+            ),
+          ],
+        ]),
+      );
+
+  /// Pil kanan atas: laporkan (ke halaman resmi YouTube) + pengaturan.
+  Widget _pilKananAtas() => _pilKontrol(
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          GestureDetector(
+            onTap: _laporkanVideo,
+            child: const Icon(Icons.flag_outlined,
+                color: Colors.white, size: 20),
+          ),
+          const SizedBox(width: 12),
+          GestureDetector(
+            onTap: _popupSettingTerpadu,
+            child: const Icon(Icons.settings_rounded,
+                color: Colors.white, size: 20),
+          ),
+        ]),
+      );
+
+  Future<void> _laporkanVideo() async {
+    await showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        backgroundColor: _panel,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text('Laporkan video', style: _gaya(16, FontWeight.w700)),
+        content: Text(
+            'Laporan dikirim lewat halaman resmi YouTube. Video akan dibuka di browser.',
+            style: _gaya(13, FontWeight.w400, _variant)),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(c),
+              child: Text('Batal',
+                  style: _gaya(14, FontWeight.w600, _variant))),
+          FilledButton(
+            onPressed: () {
+              Navigator.pop(c);
+              final u = _urlPlayer;
+              if (u.isNotEmpty) _bukaDiBrowser(context, u);
+            },
+            child: const Text('Buka di YouTube'),
+          ),
+        ],
+      ),
+    );
+    _tampilOverlayYt();
+  }
+
+  /// Pil bawah membulat penuh: avatar thumbnail, judul + channel,
+  /// waktu berjalan, seekbar, durasi, tombol layar penuh (acuan 2A).
+  Widget _pilBawahVideo(bool penuh) {
+    final judul = video?.judul ?? '';
+    final sub = _modeYt
+        ? '${_ytAuthor.isNotEmpty ? _ytAuthor : 'YouTube'} di YouTube'
+        : 'Netflix';
+    final thumb = _thumbVideoIni();
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+      ),
+      child: Row(children: [
+        ClipOval(
+          child: SizedBox(
+            width: 30,
+            height: 30,
+            child: thumb.isNotEmpty
+                ? Image.network(thumb,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const Icon(
+                        Icons.play_arrow_rounded,
+                        color: Colors.white,
+                        size: 18))
+                : const Icon(Icons.play_arrow_rounded,
+                    color: Colors.white, size: 18),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(judul,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600)),
+                Text(sub,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        color: Colors.white60, fontSize: 10)),
+              ]),
+        ),
+        const SizedBox(width: 6),
+        Text(_fmtYt(_geserPos ?? _pPos),
+            style: const TextStyle(
+                color: Colors.white,
+                fontSize: 11,
+                fontFeatures: [FontFeature.tabularFigures()])),
+        const SizedBox(width: 6),
+        Expanded(child: _seekbarYt()),
+        const SizedBox(width: 6),
+        Text(_fmtYt(_pDur),
+            style: const TextStyle(
+                color: Colors.white70,
+                fontSize: 11,
+                fontFeatures: [FontFeature.tabularFigures()])),
+        const SizedBox(width: 8),
+        GestureDetector(
+          onTap: () => _aturLayarPenuh(!penuh),
+          child: Icon(
+            penuh ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
+            color: Colors.white,
+            size: 20,
+          ),
+        ),
+      ]),
+    );
+  }
+
   Widget _overlayPlayerYt(bool penuh) {
+    final tampilkanPill = _kontrolDiAtasVideo || penuh;
     return Positioned.fill(
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -4881,141 +5319,47 @@ class _RuangNontonState extends State<RuangNontonPage>
           child: Stack(children: [
             Center(
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                _ikonOverlayYt(Icons.replay_10, 36, () => _lompatYt(-10)),
+                _ikonOverlayYt(Icons.replay_10, 36, () => _lompatYt(-10),
+                    diameter: 52),
                 const SizedBox(width: 36),
                 _ikonOverlayYt(
                   _pMain ? Icons.pause_rounded : Icons.play_arrow_rounded,
                   52,
                   _toggleMainYt,
+                  diameter: 76,
                 ),
                 const SizedBox(width: 36),
-                _ikonOverlayYt(Icons.forward_10, 36, () => _lompatYt(10)),
+                _ikonOverlayYt(Icons.forward_10, 36, () => _lompatYt(10),
+                    diameter: 52),
               ]),
             ),
-            Positioned(
-              left: 12,
-              right: 12,
-              bottom: 8,
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                _seekbarYt(),
-                const SizedBox(height: 4),
-                Row(children: [
-                  Text(
-                    '${_fmtYt(_geserPos ?? _pPos)} / ${_fmtYt(_pDur)}',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 12,
-                      fontFeatures: [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  const Spacer(),
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      if (_pBisu) {
-                        if (_modeYt) {
-                          _ytCmd('mute', 'off');
-                          if (_ytVolTerakhir <= 0) _ytVolTerakhir = 80;
-                          _ytCmd('volume', _ytVolTerakhir.round());
-                        } else {
-                          _kontrol('mute', 0);
-                          if (_nfVolTerakhir <= 0) _nfVolTerakhir = 80;
-                          _kontrol('volume', _nfVolTerakhir);
-                        }
-                      } else {
-                        if (_modeYt) {
-                          _ytCmd('mute', 'on');
-                        } else {
-                          _kontrol('mute', 1);
-                        }
-                      }
-                      _tampilOverlayYt();
-                    },
-                    child: Icon(
-                      _pBisu || _pVol == 0
-                          ? Icons.volume_off_rounded
-                          : Icons.volume_up_rounded,
-                      color: Colors.white,
-                      size: 22,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _popupSettingTerpadu,
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      const Icon(Icons.speed_rounded,
-                          color: Colors.white, size: 22),
-                      const SizedBox(width: 3),
-                      Text(_teksRate(_pRate),
-                          style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700)),
-                    ]),
-                  ),
-                  const SizedBox(width: 12),
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _popupSettingTerpadu,
-                    child: const Icon(Icons.settings_rounded,
-                        color: Colors.white, size: 22),
-                  ),
-                  const SizedBox(width: 12),
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => _aturLayarPenuh(!penuh),
-                    child: Icon(
-                      penuh
-                          ? Icons.fullscreen_exit_rounded
-                          : Icons.fullscreen_rounded,
-                      color: Colors.white,
-                      size: 22,
-                    ),
-                  ),
-                ]),
-              ]),
-            ),
+            if (tampilkanPill) ...[
+              Positioned(left: 10, top: 10, child: _pilKiriAtas(penuh)),
+              Positioned(right: 10, top: 10, child: _pilKananAtas()),
+              Positioned(
+                  left: 0, right: 0, bottom: 8, child: _pilBawahVideo(penuh)),
+            ],
           ]),
         ),
       ),
     );
   }
 
-  Future<void> _popupSpeedYt() async {
-    final pilih = await showModalBottomSheet<double>(
-      context: context,
-      backgroundColor: _panel,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (c) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
-          child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Kecepatan putar', style: _gaya(15, FontWeight.w700)),
-                const SizedBox(height: 12),
-                Wrap(spacing: 8, runSpacing: 8, children: [
-                  for (final r in const [0.5, 1.0, 1.25, 1.5, 2.0])
-                    ChoiceChip(
-                      label: Text(_teksRate(r)),
-                      selected: _pRate == r,
-                      onSelected: (_) => Navigator.pop(c, r),
-                    ),
-                ]),
-              ]),
-        ),
-      ),
-    );
-    if (pilih != null) {
-      _pAturRate(pilih);
-      _kirimStatusYt(paksa: true);
-    }
-    _tampilOverlayYt();
-  }
+  /// Bar kontrol alternatif bila _kontrolDiAtasVideo false:
+  /// pil-pil yang sama dipindah ke bawah video (cadangan kebijakan toko).
+  Widget _barKontrolBawah() => Padding(
+        padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Row(children: [
+            _pilKiriAtas(false),
+            const Spacer(),
+            _pilKananAtas(),
+          ]),
+          const SizedBox(height: 8),
+          _pilBawahVideo(false),
+        ]),
+      );
+
 
   String _labelKualitas(String q) {
     switch (q) {
@@ -5042,28 +5386,143 @@ class _RuangNontonState extends State<RuangNontonPage>
     }
   }
 
-  Future<void> _popupSettingYt() async {
-    final daftar = _ytKualitas.isEmpty
+  void _aturSembunyiPemutar(bool sembunyi) {
+    if (mounted) setState(() => _pemutarTersembunyi = sembunyi);
+    if (sembunyi) {
+      _pPause();
+      _kirimStatusYt(paksa: true);
+    }
+  }
+
+  void _pilihSubtitle(String pilihan) {
+    if (mounted) setState(() => _ccPilihan = pilihan);
+    if (_modeYt) {
+      _ytCmd('ccload', pilihan);
+    } else {
+      _kontrol('cc', pilihan == 'off' ? 0 : 1);
+    }
+  }
+
+  /// Menu Pengaturan ala acuan: satu sheet gelap kaca dengan baris-baris
+  /// yang membuka halaman anak di sheet yang sama (kecepatan, kualitas,
+  /// subtitle, detail). Audio hanya label nonaktif karena API resmi
+  /// pemutar tidak bisa mengaturnya.
+  Future<void> _popupSettingTerpadu() async {
+    final rateHolder = [_pRate];
+    final halamanHolder = ['utama'];
+    final daftarKualitas = _ytKualitas.isEmpty
         ? const ['auto', 'hd1080', 'hd720', 'large', 'medium', 'small']
         : ['auto', ..._ytKualitas];
+    final daftarRate = _ytRatesTersedia.isNotEmpty
+        ? ([..._ytRatesTersedia]..sort())
+        : const [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: _panel,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
       builder: (c) => StatefulBuilder(
-        builder: (c2, setSheet) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
-            child: Column(
+        builder: (c2, setSheet) {
+          final halaman = halamanHolder[0];
+          Widget kepalaSub(String judul) => Row(children: [
+                IconButton(
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                      minWidth: 32, minHeight: 32),
+                  onPressed: () =>
+                      setSheet(() => halamanHolder[0] = 'utama'),
+                  icon: const Icon(Icons.chevron_left_rounded,
+                      color: Colors.white),
+                ),
+                Text(judul, style: _gaya(15, FontWeight.w700)),
+              ]);
+          Widget baris(IconData ikon, String nama, String nilai,
+                  VoidCallback? onTap) =>
+              InkWell(
+                onTap: onTap,
+                borderRadius: BorderRadius.circular(12),
+                child: SizedBox(
+                  height: 48,
+                  child: Row(children: [
+                    Icon(ikon,
+                        color: onTap == null
+                            ? Colors.white38
+                            : Colors.white70,
+                        size: 22),
+                    const SizedBox(width: 14),
+                    Expanded(
+                        child: Text(nama,
+                            style: TextStyle(
+                                color: onTap == null
+                                    ? Colors.white38
+                                    : Colors.white,
+                                fontSize: 14))),
+                    Text(nilai,
+                        style: const TextStyle(
+                            color: Colors.white60, fontSize: 13)),
+                    const SizedBox(width: 6),
+                    Icon(
+                        onTap == null
+                            ? Icons.lock_outline_rounded
+                            : Icons.chevron_right_rounded,
+                        color: Colors.white38,
+                        size: 18),
+                  ]),
+                ),
+              );
+          Widget isi;
+          if (halaman == 'kecepatan') {
+            isi = Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Kualitas video', style: _gaya(15, FontWeight.w700)),
+                  kepalaSub('Kecepatan pemutaran'),
+                  const SizedBox(height: 8),
+                  Row(children: [
+                    Text(_teksRate(rateHolder[0]),
+                        style: const TextStyle(
+                            color: Colors.white60, fontSize: 12)),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Slider(
+                        value: rateHolder[0].clamp(0.5, 2.0),
+                        min: 0.5,
+                        max: 2.0,
+                        divisions: 6,
+                        activeColor: Colors.white,
+                        thumbColor: Colors.white,
+                        inactiveColor: Colors.white24,
+                        onChanged: (v) =>
+                            setSheet(() => rateHolder[0] = v),
+                        onChangeEnd: (v) {
+                          _pAturRate(v);
+                          _kirimStatusYt(paksa: true);
+                        },
+                      ),
+                    ),
+                  ]),
                   const SizedBox(height: 10),
                   Wrap(spacing: 8, runSpacing: 8, children: [
-                    for (final q in daftar)
+                    for (final r in daftarRate)
+                      ChoiceChip(
+                        label: Text(_teksRate(r)),
+                        selected: rateHolder[0] == r,
+                        onSelected: (_) {
+                          setSheet(() => rateHolder[0] = r);
+                          _pAturRate(r);
+                          _kirimStatusYt(paksa: true);
+                        },
+                      ),
+                  ]),
+                ]);
+          } else if (halaman == 'kualitas') {
+            isi = Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  kepalaSub('Kualitas video'),
+                  const SizedBox(height: 12),
+                  Wrap(spacing: 8, runSpacing: 8, children: [
+                    for (final q in daftarKualitas)
                       ChoiceChip(
                         label: Text(_labelKualitas(q)),
                         selected: _kualitasDipilih == q,
@@ -5073,115 +5532,163 @@ class _RuangNontonState extends State<RuangNontonPage>
                         },
                       ),
                   ]),
-                  const SizedBox(height: 16),
-                  Row(children: [
-                    Expanded(
-                        child: Text('Subtitle / CC',
-                            style: _gaya(14, FontWeight.w600))),
-                    _sakelarKecil(_ccNyala, (v) {
-                      setSheet(() => _ccNyala = v);
-                      _ytCmd('cc', v ? 'on' : 'off');
-                    }),
+                ]);
+          } else if (halaman == 'subtitle') {
+            isi = Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  kepalaSub('Subtitle'),
+                  const SizedBox(height: 12),
+                  Wrap(spacing: 8, runSpacing: 8, children: [
+                    for (final opsi in const [
+                      ('off', 'Nonaktif'),
+                      ('id', 'Indonesia'),
+                      ('en', 'English'),
+                    ])
+                      ChoiceChip(
+                        label: Text(opsi.$2),
+                        selected: _ccPilihan == opsi.$1,
+                        onSelected: (_) {
+                          setSheet(() {});
+                          _pilihSubtitle(opsi.$1);
+                        },
+                      ),
                   ]),
-                ]),
-          ),
-        ),
+                ]);
+          } else if (halaman == 'detail') {
+            final thumb = _thumbVideoIni();
+            final sub = _modeYt
+                ? (_ytAuthor.isNotEmpty ? _ytAuthor : 'YouTube')
+                : 'Netflix';
+            isi = Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  kepalaSub('Detail video'),
+                  const SizedBox(height: 10),
+                  if (thumb.isNotEmpty)
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.network(thumb,
+                          height: 150,
+                          width: double.infinity,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) =>
+                              const SizedBox.shrink()),
+                    ),
+                  const SizedBox(height: 12),
+                  Text(video?.judul ?? '',
+                      style: _gaya(15, FontWeight.w700)),
+                  const SizedBox(height: 4),
+                  Text('$sub • ${_fmtYt(_pDur)}',
+                      style: _gaya(12, FontWeight.w400, _variant)),
+                  const SizedBox(height: 14),
+                  Row(children: [
+                    OutlinedButton(
+                      onPressed: () {
+                        Clipboard.setData(
+                            ClipboardData(text: _urlPlayer));
+                        _toastDi(context, 'Link disalin');
+                      },
+                      child: const Text('Salin link'),
+                    ),
+                    const SizedBox(width: 10),
+                    FilledButton(
+                      onPressed: () {
+                        final u = _urlPlayer;
+                        if (u.isNotEmpty) _bukaDiBrowser(context, u);
+                      },
+                      child: Text(
+                          _modeYt ? 'Buka di YouTube' : 'Buka di Netflix'),
+                    ),
+                  ]),
+                ]);
+          } else {
+            isi = Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Pengaturan', style: _gaya(16, FontWeight.w700)),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: 48,
+                    child: Row(children: [
+                      const Icon(Icons.visibility_off_outlined,
+                          color: Colors.white70, size: 22),
+                      const SizedBox(width: 14),
+                      const Expanded(
+                          child: Text('Sembunyikan pemutar',
+                              style: TextStyle(
+                                  color: Colors.white, fontSize: 14))),
+                      _sakelarKecil(_pemutarTersembunyi, (v) {
+                        setSheet(() {});
+                        _aturSembunyiPemutar(v);
+                      }),
+                    ]),
+                  ),
+                  baris(Icons.info_outline, 'Detail video', '',
+                      () => setSheet(() => halamanHolder[0] = 'detail')),
+                  baris(
+                      Icons.speed_rounded,
+                      'Kecepatan pemutaran',
+                      _teksRate(rateHolder[0]),
+                      () => setSheet(() => halamanHolder[0] = 'kecepatan')),
+                  if (_modeYt)
+                    baris(
+                        Icons.high_quality,
+                        'Kualitas video',
+                        'Otomatis (${_labelKualitas(_kualitasDipilih)})',
+                        () => setSheet(() => halamanHolder[0] = 'kualitas')),
+                  baris(Icons.music_note_rounded, 'Audio', 'Otomatis', null),
+                  baris(
+                      Icons.subtitles,
+                      'Subtitle',
+                      _ccPilihan == 'off'
+                          ? 'Nonaktif'
+                          : _ccPilihan == 'id'
+                              ? 'Indonesia'
+                              : 'English',
+                      () => setSheet(() => halamanHolder[0] = 'subtitle')),
+                ]);
+          }
+          return Container(
+            decoration: BoxDecoration(
+              color: const Color(0xFF0F0F19).withValues(alpha: 0.92),
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(24)),
+              border: Border(
+                  top: BorderSide(
+                      color: Colors.white.withValues(alpha: 0.12))),
+            ),
+            child: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(18, 14, 18, 20),
+                child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Center(
+                          child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.25),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      )),
+                      const SizedBox(height: 12),
+                      isi,
+                    ]),
+              ),
+            ),
+          );
+        },
       ),
     );
     _tampilOverlayYt();
   }
 
-  /// Menu pengaturan TERPADU ala Rave: satu bottom sheet gelap
-  /// glassmorphism berisi kecepatan, kualitas (YouTube saja), dan CC.
-  Future<void> _popupSettingTerpadu() async {
-    final daftarKualitas = _ytKualitas.isEmpty
-        ? const ['auto', 'hd1080', 'hd720', 'large', 'medium', 'small']
-        : ['auto', ..._ytKualitas];
-    final rateHolder = [_pRate];
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (c) => StatefulBuilder(
-        builder: (c2, setSheet) => Container(
-          decoration: BoxDecoration(
-            color: const Color(0xFF0F0F19).withValues(alpha: 0.92),
-            borderRadius:
-                const BorderRadius.vertical(top: Radius.circular(24)),
-            border: Border(
-                top: BorderSide(color: Colors.white.withValues(alpha: 0.12))),
-          ),
-          child: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(18, 14, 18, 20),
-              child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Center(
-                        child: Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.25),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    )),
-                    const SizedBox(height: 16),
-                    Text('Kecepatan putar', style: _gaya(14, FontWeight.w700)),
-                    const SizedBox(height: 10),
-                    Wrap(spacing: 8, runSpacing: 8, children: [
-                      for (final r in const [0.5, 1.0, 1.25, 1.5, 2.0])
-                        ChoiceChip(
-                          label: Text(_teksRate(r)),
-                          selected: rateHolder[0] == r,
-                          onSelected: (_) {
-                            setSheet(() => rateHolder[0] = r);
-                            _pAturRate(r);
-                            _kirimStatusYt(paksa: true);
-                          },
-                        ),
-                    ]),
-                    if (_modeYt) ...[
-                      const SizedBox(height: 18),
-                      Text('Kualitas video',
-                          style: _gaya(14, FontWeight.w700)),
-                      const SizedBox(height: 10),
-                      Wrap(spacing: 8, runSpacing: 8, children: [
-                        for (final q in daftarKualitas)
-                          ChoiceChip(
-                            label: Text(_labelKualitas(q)),
-                            selected: _kualitasDipilih == q,
-                            onSelected: (_) {
-                              setSheet(() => _kualitasDipilih = q);
-                              _ytCmd('quality', q);
-                            },
-                          ),
-                      ]),
-                    ],
-                    const SizedBox(height: 18),
-                    Row(children: [
-                      Expanded(
-                          child: Text('Subtitle / CC',
-                              style: _gaya(14, FontWeight.w600))),
-                      _sakelarKecil(_ccNyala, (v) {
-                        setSheet(() => _ccNyala = v);
-                        if (_modeYt) {
-                          _ytCmd('cc', v ? 'on' : 'off');
-                        } else {
-                          _kontrol('cc', v ? 1 : 0);
-                        }
-                      }),
-                    ]),
-                    const SizedBox(height: 4),
-                  ]),
-            ),
-          ),
-        ),
-      ),
-    );
-    _tampilOverlayYt();
-  }
 
   Future<void> _popupSettingNf() async {
     await showModalBottomSheet<void>(
@@ -5230,6 +5737,84 @@ class _RuangNontonState extends State<RuangNontonPage>
     _tampilOverlayYt();
   }
 
+  Future<void> _tampilkanUlangMedia() async {
+    if (_ytErrorKode != 0 && mounted) {
+      setState(() => _ytErrorKode = 0);
+    }
+    if (_modeYt) {
+      final id = _videoIdYt;
+      if (id.isNotEmpty) await _muatVideoYt(id, mulai: _pPos);
+    } else if (_modeNf) {
+      final u = _urlPlayer;
+      if (u.isNotEmpty) {
+        _web.loadRequest(Uri.parse(u));
+        Future.delayed(const Duration(seconds: 2), () {
+          if (mounted && _pPos > 0) _pSeek(_pPos);
+        });
+      }
+    }
+  }
+
+  Widget _pesanVideoError(int kode) {
+    final String msg;
+    if (kode == 101 || kode == 150) {
+      msg = 'Pemilik video tidak mengizinkan video ini diputar di aplikasi lain. Kamu tetap bisa menontonnya langsung di YouTube.';
+    } else if (kode == 153) {
+      msg = 'Pemutar tidak menerima info aplikasi ini. Coba muat ulang, atau buka langsung di YouTube.';
+    } else if (kode == 2) {
+      msg = 'Parameter video bermasalah. Coba video lain, atau buka langsung di YouTube.';
+    } else if (kode == 5) {
+      msg = 'Video tidak bisa diputar di pemutar HTML5. Coba lagi sesaat lagi.';
+    } else if (kode == 100) {
+      msg = 'Video tidak ditemukan (sudah dihapus atau dibuat privat).';
+    } else {
+      msg = 'Video tidak bisa diputar di aplikasi (kode $kode). Coba lagi atau buka di YouTube.';
+    }
+    final izinEmbed = kode == 101 || kode == 150;
+    return Center(
+      child: Container(
+        height: _layarPenuh ? 220 : 170,
+        margin: const EdgeInsets.all(12),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.72),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+        ),
+        child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(izinEmbed ? Icons.block_rounded : Icons.error_outline,
+                  color: Colors.white70, size: 28),
+              const SizedBox(height: 8),
+              Text(msg,
+                  textAlign: TextAlign.center,
+                  style: _gaya(12, FontWeight.w400, _variant)),
+              const SizedBox(height: 12),
+              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                OutlinedButton(
+                  onPressed: () {
+                    _pPlay();
+                                        _tampilkanUlangMedia();
+                  },
+                  child: const Text('Coba lagi'),
+                ),
+                const SizedBox(width: 10),
+                FilledButton(
+                  onPressed: () {
+                    final u = _urlPlayer;
+                    if (u.isNotEmpty) _bukaDiBrowser(context, u);
+                  },
+                  child: const Text('Buka di YouTube'),
+                ),
+              ]),
+            ]),
+      ),
+    );
+  }
+
+
   Widget _playerYtArea({required bool penuh}) {
     final c = _modeYt ? _ytCtrl : _web;
     return ColoredBox(
@@ -5272,16 +5857,43 @@ class _RuangNontonState extends State<RuangNontonPage>
               ),
             ),
           ),
-        if (!_pSiap || _pBuffer || (!_modeYt && _webMuat < 100))
-          const Center(
-            child: SizedBox(
-              width: 30,
-              height: 30,
-              child: CircularProgressIndicator(
-                  color: Colors.white70, strokeWidth: 2),
+        if ((!_pSiap || _pBuffer || (!_modeYt && _webMuat < 100)) &&
+            _ytErrorKode == 0 &&
+            !_gagalNf)
+          const Center(child: _LoaderNadi()),
+        if (_modeYt && _ytErrorKode != 0) _pesanVideoError(_ytErrorKode),
+        if (!_modeYt && _gagalNf)
+          Container(
+            color: Colors.black.withValues(alpha: 0.9),
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Text(
+                    'Netflix tidak bisa diputar di sini. Buka di aplikasi Netflix untuk menonton.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.white70, fontSize: 13),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    OutlinedButton(
+                      onPressed: _tampilkanUlangMedia,
+                      child: const Text('Coba lagi'),
+                    ),
+                    const SizedBox(width: 10),
+                    FilledButton(
+                      onPressed: () {
+                        final u = _urlPlayer;
+                        if (u.isNotEmpty) _bukaDiBrowser(context, u);
+                      },
+                      child: const Text('Buka di aplikasi Netflix'),
+                    ),
+                  ]),
+                ]),
+              ),
             ),
           ),
-        if (_overlayTampil) _overlayPlayerYt(penuh),
+        if (_overlayTampil && _ytErrorKode == 0) _overlayPlayerYt(penuh),
         if (_rendererSiap)
           Positioned(
             right: 2,
@@ -5415,388 +6027,118 @@ class _RuangNontonState extends State<RuangNontonPage>
     }
   }
 
-  Widget _kepalaYt() => Container(
+  Widget _kepalaYt() => Padding(
         padding: EdgeInsets.fromLTRB(
-            10, 8 + MediaQuery.paddingOf(context).top, 10, 8),
+            8, 8 + MediaQuery.paddingOf(context).top, 8, 8),
         child: Row(children: [
           _tombolKepala(Icons.close, _keluarDialog),
-          const SizedBox(width: 8),
           Expanded(
-            child: Text(
-              video?.judul ?? '',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: _gaya(13, FontWeight.w600),
+            child: Center(
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0F0F19).withValues(alpha: 0.45),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.12)),
+                ),
+                child: const Text('Ell & Ubill',
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.5)),
+              ),
             ),
           ),
-          if (_jumlahPeserta > 0) ...[
-            const Icon(Icons.group_rounded, color: _variant, size: 16),
-            const SizedBox(width: 4),
-            Text('$_jumlahPeserta',
-                style: _gaya(12, FontWeight.w600, _variant)),
-            const SizedBox(width: 4),
-          ],
           IconButton(
             onPressed: _gantiVideo,
             icon: const Icon(Icons.search_rounded, color: Colors.white),
           ),
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.group_rounded, color: Colors.white, size: 20),
+            const SizedBox(width: 3),
+            Text('${_jumlahPeserta > 0 ? _jumlahPeserta : 2}',
+                style: _gaya(12, FontWeight.w700)),
+          ]),
         ]),
       );
 
   /// Bottom bar minimalis khusus mode YouTube: HANYA mic + chat,
   /// kaca transparan radius 28 di atas latar aplikasi.
-  Widget _bilahBawahYt() => Positioned(
-        left: 0,
-        right: 0,
-        bottom: 18 + MediaQuery.paddingOf(context).bottom,
-        child: Center(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-            decoration: BoxDecoration(
-              color: const Color(0xFF0F0F19).withValues(alpha: 0.45),
-              borderRadius: BorderRadius.circular(28),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+  /// Bar obrolan menempel bawah (acuan 2A): mic bulat putih besar di kiri,
+  /// kolom ketik di tengah, tombol gambar + kirim. Dipakai saat panel
+  /// terbuka maupun tertutup.
+  Widget _bilahObrolan() {
+    final teksKir = _inputCtrl.text.trim();
+    return SafeArea(
+      top: false,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+        decoration: const BoxDecoration(color: Color(0xFF0F0F19)),
+        child: Row(children: [
+          GestureDetector(
+            onTap: _toggleSuara,
+            child: Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.35),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: Icon(
+                _suaraAktif ? Icons.mic_rounded : Icons.mic_off_rounded,
+                color: _suaraAktif ? _rose : Colors.black54,
+                size: 28,
+              ),
             ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: _toggleSuara,
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 150),
-                  padding: const EdgeInsets.all(7),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: _akuBicara
-                          ? Colors.white.withValues(alpha: 0.9)
-                          : Colors.transparent,
-                      width: 1.5,
-                    ),
-                  ),
-                  child: Icon(
-                    _suaraAktif ? Icons.mic_rounded : Icons.mic_off_rounded,
-                    color: _pasanganBicara && !_akuBicara
-                        ? _cyan
-                        : Colors.white,
-                    size: 24,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 24),
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: _bukaChat,
-                child: Stack(clipBehavior: Clip.none, children: [
-                  const Padding(
-                    padding: EdgeInsets.all(7),
-                    child: Icon(Icons.chat_bubble_outline_rounded,
-                        color: Colors.white, size: 24),
-                  ),
-                  if (_belumDibaca > 0)
-                    Positioned(
-                      right: 3,
-                      top: 3,
-                      child: Container(
-                        width: 8,
-                        height: 8,
-                        decoration: const BoxDecoration(
-                          color: _danger,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    ),
-                ]),
-              ),
-            ]),
           ),
-        ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: TextField(
+              controller: _inputCtrl,
+              maxLines: 1,
+              style: const TextStyle(color: Colors.white, fontSize: 15),
+              cursorColor: Colors.white,
+              decoration: InputDecoration(
+                hintText: 'Kirim pesan ke pasanganmu',
+                hintStyle:
+                    const TextStyle(color: Colors.white38, fontSize: 15),
+                border: InputBorder.none,
+                contentPadding:
+                    const EdgeInsets.symmetric(vertical: 12),
+              ),
+              onChanged: (_) => setState(() {}),
+              onSubmitted: (_) => _kirimChat(),
+            ),
+          ),
+          _tombolIkonBar(Icons.image_outlined, _mediaSheet),
+          _tombolIkonBar(
+            teksKir.isEmpty ? Icons.send_rounded : Icons.send_rounded,
+            _kirimChat,
+            aktif: teksKir.isNotEmpty,
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _tombolIkonBar(IconData ikon, VoidCallback onTap,
+          {bool aktif = true}) =>
+      IconButton(
+        onPressed: onTap,
+        icon: Icon(ikon,
+            color: aktif ? Colors.white : Colors.white38, size: 24),
       );
 
-  Widget _buildYt(BuildContext context) {
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light
-          .copyWith(systemNavigationBarColor: Colors.black),
-      child: Scaffold(
-        backgroundColor: Colors.black,
-        resizeToAvoidBottomInset: false,
-        body: _layarPenuh
-            ? _playerYtArea(penuh: true)
-            : Stack(children: [
-                Positioned.fill(child: _latarRay(_rayAktifYt)),
-                Column(children: [
-                  _kepalaYt(),
-                  AspectRatio(
-                    aspectRatio: 16 / 9,
-                    child: _playerYtArea(penuh: false),
-                  ),
-                  const Expanded(child: SizedBox.shrink()),
-                ]),
-                _bilahBawahYt(),
-              ]),
-      ),
-    );
-  }
-
-
-  Widget _lencanaStatus() {
-    final teks = _bufferingDb
-        ? 'Buffering…'
-        : (_puterDb ? 'Berdua sedang memutar' : 'Jeda');
-    final warna = _bufferingDb ? _amber : (_puterDb ? _online : _variant);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: _surface.withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(color: warna, shape: BoxShape.circle),
-        ),
-        const SizedBox(width: 6),
-        Text(teks, style: _gaya(11, FontWeight.w600)),
-      ]),
-    );
-  }
-
-  Widget _pemutarWeb() {
-    final c = _web;
-    return AspectRatio(
-      aspectRatio: 16 / 9,
-      child: Container(
-        color: Colors.black,
-        child: Stack(fit: StackFit.expand, children: [
-          if (c == null)
-            const Center(child: CircularProgressIndicator(color: _rose))
-          else
-            WebViewWidget(controller: c),
-          if (_webMuat < 100)
-            const Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: LinearProgressIndicator(
-                  color: _rose, backgroundColor: Colors.transparent),
-            ),
-          Positioned(left: 10, bottom: 10, child: _lencanaStatus()),
-          if (_rendererSiap)
-            Positioned(
-              right: 2,
-              bottom: 2,
-              width: 2,
-              height: 2,
-              child: RTCVideoView(_rendererJauh),
-            ),
-          if (!_puterDb && c != null)
-            Center(
-              child: Material(
-                color: Colors.white.withValues(alpha: 0.25),
-                shape: const CircleBorder(),
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: () {
-                    _kontrol('play');
-                    _kirimStatus(paksa: true);
-                  },
-                  child: const SizedBox(
-                    width: 56,
-                    height: 56,
-                    child: Icon(Icons.play_arrow_rounded,
-                        color: Colors.white, size: 28),
-                  ),
-                ),
-              ),
-            ),
-        ]),
-      ),
-    );
-  }
-
-  Widget _pemutar() {
-    if (browserAktif) return _pemutarWeb();
-    final d = durasi;
-    return AspectRatio(
-      aspectRatio: 16 / 9,
-      child: Container(
-        color: _surfaceDim,
-        child: Stack(fit: StackFit.expand, children: [
-          if (video != null)
-            _gambarVideo(video!)
-          else
-            Container(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [Color(0xFF2E1854), Color(0xFF121438)],
-                ),
-              ),
-              child: const Center(
-                  child: Icon(Icons.play_arrow_rounded,
-                      color: _variant, size: 56)),
-            ),
-          Container(color: _surface.withValues(alpha: 0.2)),
-          if (_rendererSiap)
-            Positioned(
-              right: 2,
-              bottom: 2,
-              width: 2,
-              height: 2,
-              child: RTCVideoView(_rendererJauh),
-            ),
-          Padding(
-            padding: const EdgeInsets.all(10),
-            child: Column(children: [
-              Row(children: [
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: _surface.withValues(alpha: 0.55),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(video?.platform ?? 'Siap Nonton',
-                      style: _gaya(12, FontWeight.w500)),
-                ),
-                const Spacer(),
-                Material(
-                  color: _surface.withValues(alpha: 0.5),
-                  shape: const CircleBorder(),
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: () {
-                      final link = video?.link ?? '';
-                      if (link.isEmpty) {
-                        _toastDi(context, 'Belum ada video dipilih');
-                      } else {
-                        _bukaDiBrowser(context, link);
-                      }
-                    },
-                    child: const SizedBox(
-                      width: 28,
-                      height: 28,
-                      child: Icon(Icons.fullscreen,
-                          color: Colors.white, size: 18),
-                    ),
-                  ),
-                ),
-              ]),
-              Expanded(
-                child: Center(
-                  child: Material(
-                    color: Colors.white.withValues(alpha: 0.25),
-                    shape: const CircleBorder(),
-                    child: InkWell(
-                      customBorder: const CircleBorder(),
-                      onTap: () {
-                        if (video == null) {
-                          _toastDi(context, 'Belum ada video dipilih');
-                          return;
-                        }
-                        setState(() => putar = !putar);
-                        _kirimStatus(paksa: true);
-                      },
-                      child: SizedBox(
-                        width: 56,
-                        height: 56,
-                        child: Icon(putar ? Icons.pause : Icons.play_arrow_rounded,
-                            color: Colors.white, size: 28),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              Row(children: [
-                Text(_formatDetik(posisi),
-                    style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500)),
-                Expanded(
-                  child: Slider(
-                    value: posisi.clamp(0, d > 0 ? d : 1).toDouble(),
-                    min: 0,
-                    max: (d > 0 ? d : 1).toDouble(),
-                    activeColor: Colors.white,
-                    thumbColor: Colors.white,
-                    onChanged: d > 0
-                        ? (v) => setState(() => posisi = v.round())
-                        : null,
-                  ),
-                ),
-                Text(d > 0 ? _formatDetik(d) : '0:00',
-                    style: _gaya(12, FontWeight.w500, _variant)),
-              ]),
-            ]),
-          ),
-        ]),
-      ),
-    );
-  }
-
-  Widget _barisPesan(Map<String, dynamic> m, int i) {
-    final aku = m['aku'] == true;
-    final nama = aku ? namaA : namaP;
-    final gambar = (m['gambar'] ?? '').toString();
-    final adaGambar = gambar.isNotEmpty && File(gambar).existsSync();
-    return GestureDetector(
-      onDoubleTap: () => _reaksiPesan(i),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          _Avatar(
-              huruf: _huruf(nama),
-              ukuran: 28,
-              warna: aku ? _kEll : _kUbill,
-              foto: aku ? fotoA : fotoP),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (adaGambar) ...[
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: Image.file(File(gambar),
-                          height: 160, fit: BoxFit.cover),
-                    ),
-                    const SizedBox(height: 4),
-                  ],
-                  if ((m['teks'] ?? '').toString().isNotEmpty)
-                    Text.rich(
-                      TextSpan(children: [
-                        TextSpan(
-                            text: '$nama: ',
-                            style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700)),
-                        TextSpan(
-                            text: (m['teks'] ?? '').toString(),
-                            style: const TextStyle(
-                                color: Colors.white, fontSize: 14)),
-                      ]),
-                    ),
-                ]),
-          ),
-          if ((m['reaksi'] ?? '').toString().isNotEmpty) ...[
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                color: _containerHigh.withValues(alpha: 0.8),
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Text((m['reaksi'] ?? '').toString(),
-                  style: const TextStyle(fontSize: 12)),
-            ),
-          ],
-        ]),
-      ),
-    );
-  }
 
   Widget _areaObrolan() {
     return Expanded(
@@ -5879,7 +6221,7 @@ class _RuangNontonState extends State<RuangNontonPage>
                           text: 'Tautan undangan: ',
                           style: TextStyle(color: Colors.white, fontSize: 12)),
                       TextSpan(
-                          text: 'ellubill.link/ruang',
+                          text: 'ketuk untuk menyalin',
                           style: const TextStyle(
                               color: _cyan,
                               fontSize: 12,
@@ -5890,6 +6232,44 @@ class _RuangNontonState extends State<RuangNontonPage>
                 ]),
               ),
             ),
+            const SizedBox(height: 8),
+            // Sedang diputar + hati + berikutnya (acuan 2A/2B)
+            Row(children: [
+              if (video != null)
+                ClipOval(
+                  child: SizedBox(
+                    width: 28,
+                    height: 28,
+                    child: _gambarVideo(video!, ukuranIkon: 14),
+                  ),
+                )
+              else
+                const _Avatar(huruf: '♥', ukuran: 28, warna: _kEll),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  video == null
+                      ? 'Belum ada video dipilih'
+                      : 'Sedang memutar ${video!.judul}',
+                  style: _gaya(12, FontWeight.w600),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              IconButton(
+                onPressed: _sukaToggle,
+                icon: Icon(
+                  disukai ? Icons.favorite : Icons.favorite_border,
+                  color: disukai ? _rose : _variant,
+                  size: 20,
+                ),
+              ),
+              IconButton(
+                onPressed: _gantiVideo,
+                icon: const Icon(Icons.skip_next_rounded,
+                    color: Colors.white, size: 20),
+              ),
+            ]),
             const SizedBox(height: 8),
             Align(
               alignment: Alignment.centerLeft,
@@ -5908,39 +6288,6 @@ class _RuangNontonState extends State<RuangNontonPage>
               )
             else
               for (var i = 0; i < pesan.length; i++) _barisPesan(pesan[i], i),
-            const SizedBox(height: 8),
-            // Sedang diputar + hati
-            Row(children: [
-              if (video != null)
-                ClipOval(
-                  child: SizedBox(
-                    width: 28,
-                    height: 28,
-                    child: _gambarVideo(video!, ukuranIkon: 14),
-                  ),
-                )
-              else
-                const _Avatar(huruf: '♥', ukuran: 28, warna: _kEll),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  video == null
-                      ? 'Belum ada video dipilih'
-                      : 'Sedang memutar ${video!.judul}',
-                  style: _gaya(12, FontWeight.w400),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              IconButton(
-                onPressed: _sukaToggle,
-                icon: Icon(
-                  disukai ? Icons.favorite : Icons.favorite_border,
-                  color: disukai ? _rose : _variant,
-                  size: 20,
-                ),
-              ),
-            ]),
           ]),
         ),
         if (sebut)
