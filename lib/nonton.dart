@@ -232,6 +232,7 @@ String _htmlPlayerYt(String videoId, double mulaiDetik, int volumeAwal) {
 <html>
 <head>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="referrer" content="origin">
 <style>
 html, body { margin: 0; padding: 0; background: #000000; width: 100%; height: 100%; overflow: hidden; }
 #p { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
@@ -239,7 +240,7 @@ iframe { width: 100%; height: 100%; border: 0; display: block; }
 </style>
 </head>
 <body>
-<div id="p"></div>
+<iframe id="p" src="https://www.youtube-nocookie.com/embed/__VIDEO_ID__?enablejsapi=1&controls=0&modestbranding=1&rel=0&playsinline=1&autoplay=1&origin=https://www.youtube.com" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen title="YouTube player"></iframe>
 <script src="https://www.youtube.com/iframe_api"></script>
 <script>
 var player = null;
@@ -267,18 +268,6 @@ function keadaan() {
 }
 function onYouTubeIframeAPIReady() {
   player = new YT.Player('p', {
-    width: '100%',
-    height: '100%',
-    videoId: '__VIDEO_ID__',
-    playerVars: {
-      controls: 0,
-      modestbranding: 1,
-      rel: 0,
-      playsinline: 1,
-      autoplay: 1,
-      enablejsapi: 1,
-      origin: 'https://www.youtube.com'
-    },
     events: {
       onReady: function (e) {
         try { e.target.setVolume(__VOL__); } catch (x) {}
@@ -787,7 +776,7 @@ class _NontonPageState extends State<NontonPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Sedang Nonton Bareng ($namaPlat) - Ketuk untuk Gabung',
+                        'Sedang menonton... — Ketuk untuk gabung',
                         style: _gaya(14, FontWeight.w700, _rose),
                       ),
                       const SizedBox(height: 2),
@@ -1988,45 +1977,54 @@ const _jsSinkron = r'''
 /// teks & ikon menjadi putih, bilah bawah (Beranda/Shorts/Anda) kaca buram.
 const _jsTemaYoutube = r'''
 (function () {
-  var id = 'ell-tema-yt';
-  var lama = document.getElementById(id);
-  if (lama) lama.remove();
-  var s = document.createElement('style');
-  s.id = id;
-  s.textContent =
-    'html, body, ytm-app, ytm-mobile-topbar-renderer,' +
-    'ytm-browse, ytm-rich-grid-renderer, ytm-item-section-renderer,' +
-    'ytm-video-with-context-renderer, ytm-shelf-renderer,' +
-    'ytm-horizontal-list-renderer, #content, #contents {' +
-    'background-color: transparent !important;' +
-    'background: transparent !important; }' +
-    'body, ytm-app, ytm-mobile-topbar-renderer, ytm-pivot-bar-renderer,' +
-    'a, span, div, p, h1, h2, h3, .title, .metadata,' +
-    '.yt-core-attributed-string { color: #FFFFFF !important; }' +
-    'ytm-mobile-topbar-renderer svg, ytm-pivot-bar-renderer svg,' +
-    'ytm-mobile-topbar-renderer svg *, ytm-pivot-bar-renderer svg * {' +
-    'fill: #FFFFFF !important; color: #FFFFFF !important; }' +
-    'ytm-pivot-bar-renderer {' +
-    'background: rgba(15, 15, 25, 0.55) !important;' +
-    'backdrop-filter: blur(12px) !important;' +
-    '-webkit-backdrop-filter: blur(12px) !important;' +
-    'border-top: 1px solid rgba(255,255,255,0.10) !important; }' +
-    'ytm-mobile-topbar-renderer { display: none !important; }' +
-    'ytm-chip-bar-renderer, #chip-bar, .chip-container {' +
-    'background: transparent !important;' +
-    'background-color: transparent !important; }' +
-    'yt-chip-shape {' +
-    'background: rgba(255,255,255,0.12) !important;' +
-    'background-color: rgba(255,255,255,0.12) !important;' +
-    'color: #FFFFFF !important;' +
-    'border: 1px solid rgba(255,255,255,0.16) !important; }' +
-    'yt-chip-shape[aria-pressed="true"], yt-chip-shape.active {' +
-    'background: #FFFFFF !important;' +
-    'background-color: #FFFFFF !important;' +
-    'color: #0E102C !important; }';
-  (document.head || document.documentElement).appendChild(s);
+  var styleId = 'ell-tema-yt';
+  function pasang() {
+    var lama = document.getElementById(styleId);
+    if (lama) return;
+    var s = document.createElement('style');
+    s.id = styleId;
+    s.textContent =
+      'html, body, ytm-app, ytm-page-header-renderer,' +
+      'ytm-section-list-renderer, ytm-item-section-renderer,' +
+      'ytm-browse, ytm-rich-grid-renderer, ytm-pivot-bar-renderer,' +
+      'ytm-video-with-context-renderer, ytm-shelf-renderer,' +
+      'ytm-horizontal-list-renderer, #content, #contents {' +
+      'background: transparent !important;' +
+      'background-color: transparent !important; color: #FFFFFF !important; }' +
+      'ytm-feed-filter-chip-bar-renderer, .chip-bar-container,' +
+      'ytm-chip-cloud-renderer, .mobile-topbar-header-content,' +
+      'ytm-mealbar-promo-renderer, ytm-promoted-sparkles-web-renderer,' +
+      '#header-bar, .sticky-player, .smartbanner,' +
+      'ytm-mobile-topbar-renderer {' +
+      'display: none !important; height: 0 !important;' +
+      'opacity: 0 !important; pointer-events: none !important; }' +
+      'ytm-pivot-bar-renderer {' +
+      'background: rgba(15, 15, 25, 0.35) !important;' +
+      'backdrop-filter: blur(12px) !important;' +
+      '-webkit-backdrop-filter: blur(12px) !important;' +
+      'border: none !important; border-top: none !important; }' +
+      'body, ytm-app, a, span, div, p, h1, h2, h3, .title,' +
+      '.yt-core-attributed-string { color: #FFFFFF !important; }' +
+      '.metadata, .yt-core-attributed-string a {' +
+      'color: rgba(255, 255, 255, 0.72) !important; }' +
+      'ytm-pivot-bar-renderer svg, ytm-pivot-bar-renderer svg * {' +
+      'fill: #FFFFFF !important; color: #FFFFFF !important; }';
+    (document.head || document.documentElement).appendChild(s);
+  }
+  pasang();
+  if (!window.__ellTemaObs) {
+    window.__ellTemaObs = true;
+    var t = null;
+    var obs = new MutationObserver(function () {
+      if (t) clearTimeout(t);
+      t = setTimeout(pasang, 250);
+    });
+    try {
+      obs.observe(document.documentElement, { childList: true, subtree: true });
+    } catch (e) {}
+  }
 })();
-''';
+'''
 
 /// ID platform dari sebuah URL (host dicocokkan ke daftar platform).
 String _idDariUrl(String url) {
@@ -2410,7 +2408,7 @@ class _PemilihPlatformState extends State<PemilihPlatformPage> {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
-        backgroundColor: _surface,
+        backgroundColor: Colors.transparent,
         body: Stack(children: [
           _latarRay(rayAktif),
           SafeArea(
@@ -2831,7 +2829,7 @@ class _PlatformPageState extends State<_PlatformPage> {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
-        backgroundColor: _surface,
+        backgroundColor: Colors.transparent,
         body: Stack(children: [
           _latarRay(widget.rayAktif),
           SafeArea(
@@ -2995,6 +2993,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
               _adaKonten = _miripHalamanKonten(u, _p);
             });
           }
+          if (_p.id == 'youtube') _ctrl.runJavaScript(_jsTemaYoutube);
           _cekAutoConnect(u);
         },
         onPageFinished: (u) async {
@@ -4053,6 +4052,7 @@ class _RuangNontonState extends State<RuangNontonPage>
         onPageStarted: (u) {
           _urlWeb = u;
           if (mounted) setState(() => _webMuat = 10);
+          if (_idDariUrl(u) == 'youtube') c.runJavaScript(_jsTemaYoutube);
         },
         onPageFinished: (u) async {
           _urlWeb = u;
@@ -4421,7 +4421,7 @@ class _RuangNontonState extends State<RuangNontonPage>
     final c = WebViewController(onPermissionRequest: (r) => r.grant());
     c
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(Colors.black)
+      ..setBackgroundColor(Colors.transparent)
       ..setUserAgent(_uaChromeMobile)
       ..setNavigationDelegate(NavigationDelegate(
         onNavigationRequest: (req) => _bolehNavigasi(req.url)
@@ -4942,7 +4942,7 @@ class _RuangNontonState extends State<RuangNontonPage>
                   const SizedBox(width: 12),
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTap: _popupSpeedYt,
+                    onTap: _popupSettingTerpadu,
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
                       const Icon(Icons.speed_rounded,
                           color: Colors.white, size: 22),
@@ -4957,13 +4957,7 @@ class _RuangNontonState extends State<RuangNontonPage>
                   const SizedBox(width: 12),
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      if (_modeYt) {
-                        _popupSettingYt();
-                      } else {
-                        _popupSettingNf();
-                      }
-                    },
+                    onTap: _popupSettingTerpadu,
                     child: const Icon(Icons.settings_rounded,
                         color: Colors.white, size: 22),
                   ),
@@ -5090,6 +5084,98 @@ class _RuangNontonState extends State<RuangNontonPage>
                     }),
                   ]),
                 ]),
+          ),
+        ),
+      ),
+    );
+    _tampilOverlayYt();
+  }
+
+  /// Menu pengaturan TERPADU ala Rave: satu bottom sheet gelap
+  /// glassmorphism berisi kecepatan, kualitas (YouTube saja), dan CC.
+  Future<void> _popupSettingTerpadu() async {
+    final daftarKualitas = _ytKualitas.isEmpty
+        ? const ['auto', 'hd1080', 'hd720', 'large', 'medium', 'small']
+        : ['auto', ..._ytKualitas];
+    final rateHolder = [_pRate];
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (c) => StatefulBuilder(
+        builder: (c2, setSheet) => Container(
+          decoration: BoxDecoration(
+            color: const Color(0xFF0F0F19).withValues(alpha: 0.92),
+            borderRadius:
+                const BorderRadius.vertical(top: Radius.circular(24)),
+            border: Border(
+                top: BorderSide(color: Colors.white.withValues(alpha: 0.12))),
+          ),
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 20),
+              child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                        child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.25),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    )),
+                    const SizedBox(height: 16),
+                    Text('Kecepatan putar', style: _gaya(14, FontWeight.w700)),
+                    const SizedBox(height: 10),
+                    Wrap(spacing: 8, runSpacing: 8, children: [
+                      for (final r in const [0.5, 1.0, 1.25, 1.5, 2.0])
+                        ChoiceChip(
+                          label: Text(_teksRate(r)),
+                          selected: rateHolder[0] == r,
+                          onSelected: (_) {
+                            setSheet(() => rateHolder[0] = r);
+                            _pAturRate(r);
+                            _kirimStatusYt(paksa: true);
+                          },
+                        ),
+                    ]),
+                    if (_modeYt) ...[
+                      const SizedBox(height: 18),
+                      Text('Kualitas video',
+                          style: _gaya(14, FontWeight.w700)),
+                      const SizedBox(height: 10),
+                      Wrap(spacing: 8, runSpacing: 8, children: [
+                        for (final q in daftarKualitas)
+                          ChoiceChip(
+                            label: Text(_labelKualitas(q)),
+                            selected: _kualitasDipilih == q,
+                            onSelected: (_) {
+                              setSheet(() => _kualitasDipilih = q);
+                              _ytCmd('quality', q);
+                            },
+                          ),
+                      ]),
+                    ],
+                    const SizedBox(height: 18),
+                    Row(children: [
+                      Expanded(
+                          child: Text('Subtitle / CC',
+                              style: _gaya(14, FontWeight.w600))),
+                      _sakelarKecil(_ccNyala, (v) {
+                        setSheet(() => _ccNyala = v);
+                        if (_modeYt) {
+                          _ytCmd('cc', v ? 'on' : 'off');
+                        } else {
+                          _kontrol('cc', v ? 1 : 0);
+                        }
+                      }),
+                    ]),
+                    const SizedBox(height: 4),
+                  ]),
+            ),
           ),
         ),
       ),
@@ -5226,10 +5312,12 @@ class _RuangNontonState extends State<RuangNontonPage>
       constraints: BoxConstraints(
           maxHeight: MediaQuery.of(context).size.height * 0.78),
       builder: (c) => Container(
-        decoration: const BoxDecoration(
-          color: _panel,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-          border: Border(top: BorderSide(color: _outlineVar)),
+        decoration: BoxDecoration(
+          color: const Color(0xFF0F0F19).withValues(alpha: 0.92),
+          borderRadius:
+              const BorderRadius.vertical(top: Radius.circular(24)),
+          border:
+              const Border(top: BorderSide(color: _outlineVar)),
         ),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           const SizedBox(height: 10),
