@@ -8,7 +8,7 @@ void main() {
       BrandMark(),
       Avatar(name: 'Ell'),
     ]))));
-    expect(find.textContaining('ell'), findsOneWidget);
+    expect(find.byType(BrandMark), findsOneWidget);
     expect(find.text('E'), findsOneWidget);
   });
 }

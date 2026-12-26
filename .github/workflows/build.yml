@@ -51,7 +51,23 @@ jobs:
           fi
           exit "$status"
       - name: Uji kode
-        run: flutter test
+        shell: bash
+        run: |
+          set +e
+          flutter test --reporter expanded > test.log 2>&1
+          status=$?
+          cat test.log
+          if [ "$status" -ne 0 ]; then
+            python3 - <<'PY'
+          import pathlib, re
+          lines = pathlib.Path('test.log').read_text().splitlines()
+          selected = [line.strip() for line in lines if re.search(r'EXCEPTION|Expected:|Actual:|Error:|failed|MissingPlugin|overflow|TestFailure|The following', line, re.I)]
+          for line in selected[:18]:
+              line = line.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+              print(f'::error::{line}')
+          PY
+          fi
+          exit "$status"
       - name: Bangun APK
         env:
           TURN_URL: ${{ secrets.TURN_URL }}
