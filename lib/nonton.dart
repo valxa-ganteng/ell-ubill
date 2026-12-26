@@ -4271,7 +4271,7 @@ class _RuangNontonState extends State<RuangNontonPage> {
         _izinkanCookiePihakKetiga(c);
       }
     } catch (_) {}
-    c.loadDataWithBaseURL('https://www.youtube.com', html, 'text/html', 'utf8', null);
+    c.loadHtmlString(html, baseUrl: 'https://www.youtube.com');
     _ytCtrl = c;
   }
 
