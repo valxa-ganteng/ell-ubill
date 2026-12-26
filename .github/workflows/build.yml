@@ -146,7 +146,14 @@ jobs:
         run: flutter build apk --release --build-number=${{ github.run_number }} --dart-define=KUNCI_PETA="$KUNCI_PETA" 2>&1 | tee log.txt
       - name: LIHAT ERROR
         if: failure()
-        run: grep -E -A20 "What went wrong|^lib/.*Error" log.txt || tail -n 60 log.txt
+        run: |
+          grep -E "^lib/[^:]+:[0-9]+:[0-9]+: " log.txt | while IFS= read -r baris; do
+            f=$(echo "$baris" | cut -d: -f1)
+            n=$(echo "$baris" | cut -d: -f2)
+            echo "::error file=$f,line=$n::$baris"
+          done || true
+          echo "----- konteks error -----"
+          grep -E -A20 "What went wrong|^lib/.*Error" log.txt || tail -n 60 log.txt
       - name: Pasang cap tetap
         env:
           SANDI: ${{ secrets.KUNCI_SANDI }}
