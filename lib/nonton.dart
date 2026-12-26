@@ -9,6 +9,8 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart' show AndroidWebViewController, AndroidWebViewCookieManager;
+import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -3085,6 +3087,21 @@ class _RuangNontonState extends State<RuangNontonPage> {
   bool _bufferingDb = false;
   double _posisiDb = 0;
 
+  // --- Suara nobar (WebRTC peer-to-peer, sinyal lewat RTDB) ---
+  bool _suaraAktif = false;
+  bool _suaraSambung = false;
+  RTCPeerConnection? _pc;
+  MediaStream? _streamLokal;
+  final RTCVideoRenderer _rendererJauh = RTCVideoRenderer();
+  bool _rendererSiap = false;
+  bool _sudahOffer = false;
+  bool _sudahJawab = false;
+  bool _remoteTerapkan = false;
+  final List<RTCIceCandidate> _antreanEs = [];
+  StreamSubscription<DatabaseEvent>? _subSinyalSuara;
+  StreamSubscription<DatabaseEvent>? _subEsSuara;
+  String _uidPasanganSuara = '';
+
   // Pengaturan ruang (tersimpan di ntn_ruang)
   bool modeAntre = false;
   bool sponsor = true;
@@ -3126,6 +3143,8 @@ class _RuangNontonState extends State<RuangNontonPage> {
     timer?.cancel();
     _langgananRuang?.cancel();
     _langgananChat?.cancel();
+    _matikanSuara();
+    _rendererJauh.dispose();
     _inputCtrl.dispose();
     _scrollCtrl.dispose();
     super.dispose();
@@ -3399,6 +3418,9 @@ class _RuangNontonState extends State<RuangNontonPage> {
           _tombolKepala(Icons.close, _keluarDialog),
           const SizedBox(width: 6),
           _tombolKepala(Icons.settings_outlined, _pengaturanRuang),
+          _tombolKepala(
+              _suaraAktif ? Icons.mic_rounded : Icons.mic_off_rounded,
+              _toggleSuara),
           const Spacer(),
           _tombolKepala(Icons.search, _gantiVideo),
           const SizedBox(width: 6),
@@ -3623,6 +3645,254 @@ class _RuangNontonState extends State<RuangNontonPage> {
     _webSiap = true;
   }
 
+  // ------------------------------------------------------------ Suara nobar
+  // Voice chat peer-to-peer (WebRTC). Sinyal offer/answer/ICE lewat
+  // Realtime Database di watch_rooms/{roomId}/voice/{uid}, persis seperti
+  // Rave: tekan tombol mic, suara langsung nyambung ke pasangan.
+  DatabaseReference? get _refSuaraKu =>
+      _refRuang == null ? null : _refRuang!.child('voice/$_uid');
+
+  Future<void> _toggleSuara() async {
+    if (_suaraAktif) {
+      await _matikanSuara();
+      if (mounted) _toastDi(context, 'Suara dimatikan');
+    } else {
+      await _hidupkanSuara();
+    }
+  }
+
+  Future<void> _hidupkanSuara() async {
+    if (_refRuang == null) {
+      _toastDi(context, 'Sambungan ruang belum siap, coba lagi');
+      return;
+    }
+    try {
+      final izin = await Permission.microphone.request();
+      if (!izin.isGranted) {
+        _toastDi(context, 'Izin mikrofon diperlukan untuk suara');
+        return;
+      }
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() {
+      _suaraAktif = true;
+      _suaraSambung = false;
+      _sudahOffer = false;
+      _sudahJawab = false;
+      _remoteTerapkan = false;
+      _antreanEs.clear();
+    });
+    try {
+      if (!_rendererSiap) {
+        await _rendererJauh.initialize();
+        _rendererSiap = true;
+      }
+      _streamLokal = await navigator.mediaDevices.getUserMedia(
+          {'audio': true, 'video': false});
+      await _siapkanPcSuara();
+      final refKu = _refSuaraKu;
+      if (refKu != null) {
+        await refKu.onDisconnect().remove();
+        await refKu.child('on').set(ServerValue.timestamp);
+      }
+      _dengarKehadiranSuara();
+      if (mounted) {
+        setState(() {});
+        _toastDi(context, 'Suara menyala, menunggu pasangan…');
+      }
+    } catch (_) {
+      await _matikanSuara();
+      if (mounted) _toastDi(context, 'Suara gagal dimulai');
+    }
+  }
+
+  Future<void> _siapkanPcSuara() async {
+    final pc = await createPeerConnection({
+      'iceServers': [
+        {'urls': 'stun:stun.l.google.com:19302'},
+        {'urls': 'stun:stun1.l.google.com:19302'},
+      ],
+      'sdpSemantics': 'unified-plan',
+    });
+    _pc = pc;
+    final refKu = _refSuaraKu;
+    pc.onIceCandidate = (e) {
+      final cand = e.candidate;
+      if (refKu == null || cand == null || cand.isEmpty) return;
+      refKu.child('ice').push().set({
+        'candidate': cand,
+        'sdpMid': e.sdpMid,
+        'sdpMLineIndex': e.sdpMLineIndex,
+        'from': _uid,
+      }).catchError((_) => null);
+    };
+    pc.onTrack = (event) {
+      if (event.streams.isNotEmpty) {
+        _rendererJauh.srcObject = event.streams[0];
+        if (mounted) setState(() => _suaraSambung = true);
+      }
+    };
+    final stream = _streamLokal;
+    if (stream != null) {
+      for (final track in stream.getAudioTracks()) {
+        await pc.addTrack(track, stream);
+      }
+    }
+    try {
+      await Helper.setSpeakerphoneOn(true);
+    } catch (_) {}
+  }
+
+  /// Terapkan deskripsi jarak jauh + kosongkan antrean ICE yang sudah datang.
+  Future<void> _terapkanRemote(RTCPeerConnection pc, Object sdp,
+      String tipe) async {
+    await pc.setRemoteDescription(
+        RTCSessionDescription(sdp.toString(), tipe));
+    _remoteTerapkan = true;
+    for (final cand in _antreanEs) {
+      try {
+        await pc.addCandidate(cand);
+      } catch (_) {}
+    }
+    _antreanEs.clear();
+  }
+
+  void _dengarKehadiranSuara() {
+    final ref = _refRuang;
+    if (ref == null) return;
+    _subSinyalSuara?.cancel();
+    _subSinyalSuara = ref.child('voice').onValue.listen((ev) {
+      if (!_suaraAktif) return;
+      final v = ev.snapshot.value;
+      if (v is! Map) return;
+      String? partner;
+      v.forEach((k, val) {
+        final key = k.toString();
+        if (key != _uid && val is Map && val['on'] != null) {
+          partner = key;
+        }
+      });
+      final p = partner;
+      if (p != null && p != _uidPasanganSuara) {
+        _uidPasanganSuara = p;
+        _pasangSinyalPasangan(ref, p);
+      }
+    }, onError: (_) {});
+  }
+
+  void _pasangSinyalPasangan(DatabaseReference ref, String partner) {
+    // Es ICE dari pasangan (diantrekan bila deskripsi belum diterapkan).
+    _subEsSuara?.cancel();
+    _subEsSuara =
+        ref.child('voice/$partner/ice').onChildAdded.listen((ev) {
+      final c = ev.snapshot.value;
+      if (c is! Map || (c['from'] ?? '').toString() == _uid) return;
+      final cand = (c['candidate'] ?? '').toString();
+      if (cand.isEmpty) return;
+      final ice = RTCIceCandidate(
+        cand,
+        (c['sdpMid'] ?? '').toString(),
+        (c['sdpMLineIndex'] as num?)?.toInt() ?? 0,
+      );
+      final pc = _pc;
+      if (pc == null) return;
+      if (_remoteTerapkan) {
+        pc.addCandidate(ice).catchError((_) => null);
+      } else {
+        _antreanEs.add(ice);
+      }
+    }, onError: (_) {});
+
+    // Siapa yang uid-nya lebih kecil yang membuat offer (anti tabrakan).
+    final sayaInisiator = _uid.compareTo(partner) < 0;
+    if (sayaInisiator && !_sudahOffer) {
+      _sudahOffer = true;
+      _buatOfferSuara();
+    }
+    _subSinyalSuara?.cancel();
+    _subSinyalSuara = ref.child('voice/$partner').onValue.listen((ev) async {
+      final pc = _pc;
+      if (!_suaraAktif || pc == null) return;
+      final v = ev.snapshot.value;
+      if (v is! Map) return;
+      try {
+        if (sayaInisiator) {
+          final ans = v['answer'];
+          if (ans is Map && !_sudahJawab) {
+            _sudahJawab = true;
+            await _terapkanRemote(
+                pc, ans['sdp'] ?? '', (ans['type'] ?? 'answer').toString());
+          }
+        } else {
+          final off = v['offer'];
+          if (off is Map && !_sudahJawab) {
+            _sudahJawab = true;
+            await _terapkanRemote(
+                pc, off['sdp'] ?? '', (off['type'] ?? 'offer').toString());
+            final ans = await pc.createAnswer();
+            await pc.setLocalDescription(ans);
+            await _refSuaraKu?.child('answer').set({
+              'type': ans.type,
+              'sdp': ans.sdp,
+              'from': _uid,
+              'ts': ServerValue.timestamp,
+            });
+          }
+        }
+      } catch (_) {}
+    }, onError: (_) {});
+  }
+
+  Future<void> _buatOfferSuara() async {
+    final pc = _pc;
+    if (pc == null) return;
+    try {
+      final offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      await _refSuaraKu?.child('offer').set({
+        'type': offer.type,
+        'sdp': offer.sdp,
+        'from': _uid,
+        'ts': ServerValue.timestamp,
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _matikanSuara() async {
+    _subSinyalSuara?.cancel();
+    _subSinyalSuara = null;
+    _subEsSuara?.cancel();
+    _subEsSuara = null;
+    try {
+      await _pc?.close();
+    } catch (_) {}
+    _pc = null;
+    try {
+      final stream = _streamLokal;
+      if (stream != null) {
+        for (final track in stream.getTracks()) {
+          await track.stop();
+        }
+      }
+    } catch (_) {}
+    _streamLokal = null;
+    _rendererJauh.srcObject = null;
+    _uidPasanganSuara = '';
+    _sudahOffer = false;
+    _sudahJawab = false;
+    _remoteTerapkan = false;
+    _antreanEs.clear();
+    if (mounted) {
+      setState(() {
+        _suaraAktif = false;
+        _suaraSambung = false;
+      });
+    }
+    try {
+      await _refSuaraKu?.remove();
+    } catch (_) {}
+  }
+
   Widget _lencanaStatus() {
     final teks = _bufferingDb
         ? 'Buffering…'
@@ -3666,6 +3936,14 @@ class _RuangNontonState extends State<RuangNontonPage> {
                   color: _rose, backgroundColor: Colors.transparent),
             ),
           Positioned(left: 10, bottom: 10, child: _lencanaStatus()),
+          if (_rendererSiap)
+            Positioned(
+              right: 2,
+              bottom: 2,
+              width: 2,
+              height: 2,
+              child: RTCVideoView(_rendererJauh),
+            ),
           if (!_puterDb && c != null)
             Center(
               child: Material(
@@ -3715,6 +3993,14 @@ class _RuangNontonState extends State<RuangNontonPage> {
                       color: _variant, size: 56)),
             ),
           Container(color: _surface.withValues(alpha: 0.2)),
+          if (_rendererSiap)
+            Positioned(
+              right: 2,
+              bottom: 2,
+              width: 2,
+              height: 2,
+              child: RTCVideoView(_rendererJauh),
+            ),
           Padding(
             padding: const EdgeInsets.all(10),
             child: Column(children: [

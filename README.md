@@ -34,6 +34,12 @@ Menu Firebase Console -> Realtime Database -> Rules, ganti isinya dengan:
         }
       }
     },
+    "locations": {
+      "$roomId": {
+        ".read": "auth != null",
+        ".write": "auth != null"
+      }
+    },
     "watch_history": {
       "$roomId": {
         ".read": "auth != null",
