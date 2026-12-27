@@ -3405,6 +3405,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
           // hanya memulai muatan baru bila sebelumnya sudah selesai
           // (mis. tautan diketuk di dalam halaman).
           if (!_sedangMuat) _tandaiMuatBaru();
+          _izinkanCookiePihakKetiga(_ctrl);
           if (_p.id == 'youtube') _ctrl.runJavaScript(_jsTemaYoutube);
           if (_p.id == 'web') _alamatCtrl.text = u;
           if (mounted) {
@@ -3556,7 +3557,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
             .runJavaScriptReturningResult(
                 "document.readyState + ':' + (document.body ? document.body.children.length : 0)")
             .timeout(const Duration(seconds: 3));
-        final t = r.toString();
+        final t = r.toString().replaceAll('"', '');
         selesai = t.startsWith('complete:') &&
             (int.tryParse(t.split(':').last) ?? 0) > 3;
       } catch (_) {}
@@ -3601,21 +3602,36 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
     var selesai = false;
     try {
       final js = _p.id == 'youtube'
-          ? "(function(){var l=document.querySelectorAll('ytm-rich-item-renderer, ytm-video-with-context-renderer, ytm-item-section-renderer');var n=0;for(var i=0;i<l.length;i++){if(l[i].offsetHeight>0)n++;}return document.readyState+':'+n+':'+(document.body?document.body.children.length:0);})()"
-          : "document.readyState + ':0:' + (document.body ? document.body.children.length : 0)";
+          ? "(function(){var l=document.querySelectorAll('ytm-rich-item-renderer, ytm-video-with-context-renderer, ytm-item-section-renderer');var n=0;for(var i=0;i<l.length;i++){if(l[i].offsetHeight>0)n++;}return document.readyState+':'+n+':'+l.length+':'+(document.body?document.body.children.length:0);})()"
+          : "document.readyState + ':0:0:' + (document.body ? document.body.children.length : 0)";
       final r = await _ctrl
           .runJavaScriptReturningResult(js)
           .timeout(const Duration(seconds: 2));
-      final t = r.toString();
+      final t = r.toString().replaceAll('"', '');
       _diagJs = t;
       final bag = t.split(':');
       final items = bag.length > 1 ? (int.tryParse(bag[1]) ?? 0) : 0;
-      final kids = bag.length > 2 ? (int.tryParse(bag[2]) ?? 0) : 0;
+      final kids = bag.length > 3 ? (int.tryParse(bag[3]) ?? 0) : 0;
       selesai = items > 0 ||
           (bag.isNotEmpty && bag[0] == 'complete' && kids > 3);
       if (mounted) setState(() {});
+      if (_p.id == 'youtube' &&
+          !_sedangMuat &&
+          items == 0 &&
+          bag.isNotEmpty &&
+          bag[0] == 'complete' &&
+          !_sudahAutoReload) {
+        // Selesai tapi feed kosong: muat ulang sekali — sesi/cookie
+        // dari muatan pertama kini sudah terbentuk.
+        _sudahAutoReload = true;
+        _tandaiMuatBaru();
+        _sudahAutoReload = true;
+        _ctrl.reload();
+        return;
+      }
     } catch (_) {}
     if (!mounted || !selesai || !_sedangMuat) return;
+    _sudahAutoReload = false;
     _sedangMuat = false;
     _muatTimer?.cancel();
     _timerCekKonten?.cancel();
