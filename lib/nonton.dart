@@ -3449,6 +3449,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
   bool _sudahAutoReload = false;
   bool _sudahDesktop = false;
   bool _sudahTrending = false;
+  bool _feedKosongMentok = false;
 
   _Platform get _p => widget.platform;
 
@@ -3759,6 +3760,9 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
       final kids = bag.length > 3 ? (int.tryParse(bag[3]) ?? 0) : 0;
       selesai = items > 0 ||
           (bag.isNotEmpty && bag[0] == 'complete' && kids > 3);
+      if (items > 0 && _feedKosongMentok) {
+        setState(() => _feedKosongMentok = false);
+      }
       if (_p.id == 'youtube' &&
           _url.contains('www.youtube.com') &&
           items == 0 &&
@@ -3798,6 +3802,19 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
         _ctrl.loadRequest(
             Uri.parse('https://www.youtube.com/feed/trending'));
         return;
+      }
+      if (_p.id == 'youtube' &&
+          _url.contains('www.youtube.com') &&
+          items == 0 &&
+          bag.isNotEmpty &&
+          bag[0] == 'complete' &&
+          kids > 3 &&
+          _sudahAutoReload &&
+          _sudahTrending &&
+          !_feedKosongMentok) {
+        // Semua penyelamatan otomatis habis dan masih kosong:
+        // tampilkan jalan keluar yang bisa diketuk pengguna.
+        setState(() => _feedKosongMentok = true);
       }
       if (selesai &&
           (_url.contains('www.youtube.com') || items > 0)) {
@@ -4087,6 +4104,65 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
               if (_sedangMuat && !_gagalMuat)
                 const IgnorePointer(
                   child: Center(child: _LoaderNadi(ukuran: 48)),
+                ),
+              if (_feedKosongMentok && !_gagalMuat)
+                Center(
+                  child: Container(
+                    margin: const EdgeInsets.all(20),
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.82),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.14)),
+                    ),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      const Icon(Icons.play_circle_outline_rounded,
+                          color: Colors.white70, size: 34),
+                      const SizedBox(height: 10),
+                      const Text(
+                        'Video belum muncul',
+                        style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'YouTube mengosongkan beranda untuk pengguna baru yang belum masuk. Coba Trending, atau masuk akun YouTube sekali di halaman ini.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Colors.white70, fontSize: 13),
+                      ),
+                      const SizedBox(height: 14),
+                      FilledButton(
+                        onPressed: () {
+                          setState(() => _feedKosongMentok = false);
+                          _tandaiMuatBaru();
+                          _ctrl.loadRequest(Uri.parse(
+                              'https://www.youtube.com/feed/trending'));
+                        },
+                        child: const Text('Lihat Trending'),
+                      ),
+                      const SizedBox(height: 4),
+                      TextButton(
+                        onPressed: () {
+                          setState(() => _feedKosongMentok = false);
+                          _tandaiMuatBaru();
+                          _ctrl.loadRequest(
+                              Uri.parse('https://www.youtube.com/account'));
+                        },
+                        child: const Text('Masuk YouTube'),
+                      ),
+                      TextButton(
+                        onPressed: () {
+                          setState(() => _feedKosongMentok = false);
+                          _tandaiMuatBaru();
+                          _ctrl.reload();
+                        },
+                        child: const Text('Muat ulang'),
+                      ),
+                    ]),
+                  ),
                 ),
               if (_gagalMuat)
                 Center(
