@@ -3742,6 +3742,8 @@ class _RuangNontonState extends State<RuangNontonPage>
   String _ytAuthor = '';
   bool _ytIklan = false;
   bool _webDipakaiYtIframe = false;
+  bool _ytModeNative = false;
+  bool _obrolanSesiBaru = false;
   List<String> _ytKualitasTersedia = const [];
   String _ytKualitasAktif = '';
   String _ytKualitasDipilih = '';
@@ -3838,7 +3840,11 @@ class _RuangNontonState extends State<RuangNontonPage>
       }
     }
     if (_modeYt || _modeNf) _wakelock(true);
+    // Nonton baru selalu mulai dari obrolan kosong: riwayat chat sesi
+    // sebelumnya tidak disambung ke tontonan ini.
+    _obrolanSesiBaru = video != null;
     _mulaiSinkron();
+    if (video != null) _hapusObrolanServer();
     _muat();
   }
 
@@ -3913,7 +3919,7 @@ class _RuangNontonState extends State<RuangNontonPage>
       namaP = pasangan.p;
       fotoA = pasangan.fotoA;
       fotoP = pasangan.fotoP;
-      pesan = daftarPesan;
+      pesan = _obrolanSesiBaru ? <Map<String, dynamic>>[] : daftarPesan;
       disukai = sudahSuka;
       modeAntre = ruang['mode'] == 'antre';
       sponsor = ruang['sponsor'] != false;
@@ -3929,6 +3935,7 @@ class _RuangNontonState extends State<RuangNontonPage>
       _rayAktifYt =
           _bacaSetelan(prefs)['backgroundTheme'] != 'Gelap Pekat';
     });
+    if (_obrolanSesiBaru) _simpanPesan();
     if (_modePlayerBaru) _kontrol('volume', volume);
     try {
       final uidBaru = FirebaseAuth.instance.currentUser?.uid;
@@ -3967,6 +3974,20 @@ class _RuangNontonState extends State<RuangNontonPage>
       } catch (_) {}
     }
     _scrollBawah(langsung: true);
+  }
+
+  /// Kosongkan obrolan lokal (termasuk bubble gambar sesi lalu) supaya
+  /// tidak tersambung ke tontonan baru.
+  void _bersihkanObrolan() {
+    if (pesan.isNotEmpty) setState(() => pesan = []);
+    _simpanPesan();
+  }
+
+  /// Hapus node messages RTDB ruang supaya kedua HP mulai dari kosong.
+  void _hapusObrolanServer() {
+    try {
+      _refRuang?.child('messages').remove().catchError((_) => null);
+    } catch (_) {}
   }
 
   Future<void> _simpanPesan() async {
@@ -4160,6 +4181,8 @@ class _RuangNontonState extends State<RuangNontonPage>
         _sudahSeekAwal = false;
         _adopsiAtauMuat(v.link);
       }
+      _bersihkanObrolan();
+      _hapusObrolanServer();
       _kirimStatus(paksa: true);
       _simpanKeRiwayat(v.link, v.judul);
     }
@@ -4378,6 +4401,22 @@ class _RuangNontonState extends State<RuangNontonPage>
       return;
     }
     final ev = (m['event'] ?? '').toString();
+    if (ev.startsWith('error') && !_ytModeNative) {
+      // Embed ditolak/diblokir YouTube (mis. error 152): putar video
+      // lewat halaman aslinya di WebView yang sama supaya tetap bisa
+      // ditonton & tersinkron, bukan berhenti di kartu error.
+      _ytModeNative = true;
+      _sudahSeekAwal = false;
+      _seekAwal = _ytPos;
+      final w = _web;
+      if (w != null) {
+        w.loadRequest(
+            Uri.parse('https://m.youtube.com/watch?v=$_videoIdYt'));
+      } else if (mounted) {
+        setState(() => _gagalMuatWeb = true);
+      }
+      return;
+    }
     if (ev.startsWith('error')) {
       if (mounted) setState(() => _gagalMuatWeb = true);
       return;
@@ -4392,7 +4431,7 @@ class _RuangNontonState extends State<RuangNontonPage>
       _ytBuffer = _bufferingDb;
       _ytSiap = true;
       _ytPos = _posisiDb;
-      _ytIklan = false;
+      _ytIklan = m['ad'] == true;
       final durM = (m['duration'] as num?)?.toDouble() ?? 0;
       if (durM > 0) _ytDur = durM;
       final rateM = (m['rate'] as num?)?.toDouble();
@@ -4421,6 +4460,10 @@ class _RuangNontonState extends State<RuangNontonPage>
       }
     }
     if (DateTime.now().isBefore(_remoteSampai)) return;
+    if (_ytModeNative) {
+      final tj = (m['title'] ?? '').toString();
+      if (tj.isNotEmpty) _perbaruiJudulDariHalaman(tj);
+    }
     _kirimStatusYt(paksa: ev == 'state1' || ev == 'state2');
   }
 
@@ -4461,6 +4504,7 @@ class _RuangNontonState extends State<RuangNontonPage>
     if (browserAktif && _web != null) {
       if (urlBaru.isNotEmpty && urlBaru != _urlWeb) {
         _urlWeb = urlBaru;
+        _bersihkanObrolan();
         _web!.loadRequest(Uri.parse(urlBaru));
       } else {
         if (main) {
@@ -4576,7 +4620,7 @@ class _RuangNontonState extends State<RuangNontonPage>
         }
       },
       onPageStarted: (u) {
-        if (!_modeYt) _urlWeb = u;
+        if (!_modeYt || _ytModeNative) _urlWeb = u;
         if (mounted) {
           setState(() {
             _webMuat = 10;
@@ -4585,25 +4629,26 @@ class _RuangNontonState extends State<RuangNontonPage>
         }
       },
       onPageFinished: (u) async {
-        if (!_modeYt) _urlWeb = u;
+        if (!_modeYt || _ytModeNative) _urlWeb = u;
         if (_modeNf && u.contains('/login')) {
           if (mounted) setState(() => _gagalNf = true);
         } else if (_gagalNf && mounted) {
           setState(() => _gagalNf = false);
         }
         if (mounted) setState(() => _webMuat = 100);
-        if (!_modeYt && !(_platId == 'netflix' && u.contains('/login'))) {
+        if ((!_modeYt || _ytModeNative) &&
+            !(_platId == 'netflix' && u.contains('/login'))) {
           await c.runJavaScript(_jsSinkron);
         }
         _izinkanCookiePihakKetiga(c);
         _flushCookie();
         try {
           final t = await c.getTitle();
-          if (!_modeYt && t != null && t.isNotEmpty) {
+          if ((!_modeYt || _ytModeNative) && t != null && t.isNotEmpty) {
             _perbaruiJudulDariHalaman(t);
           }
         } catch (_) {}
-        if (!_modeYt && !_sudahSeekAwal) {
+        if ((!_modeYt || _ytModeNative) && !_sudahSeekAwal) {
           _sudahSeekAwal = true;
           final sk = _seekAwal;
           if (sk > 0) {
@@ -4626,6 +4671,7 @@ class _RuangNontonState extends State<RuangNontonPage>
   /// controller saat ini bukan halaman iframe, buat baru (channel
   /// SyncBridge-nya _dariYt); bila sudah iframe, muat ulang HTML-nya.
   void _muatYtIframe(String videoId, double mulai) {
+    _ytModeNative = false;
     _ytKualitasTersedia = const [];
     _ytKualitasAktif = '';
     final c = _web;
@@ -5044,6 +5090,7 @@ class _RuangNontonState extends State<RuangNontonPage>
             : (lama?.thumb ?? ''),
       );
     });
+    _bersihkanObrolan();
     _remoteSampai = DateTime.now().add(const Duration(milliseconds: 900));
     _seekAwal = _kompensasiPosisiMentah(pos, d['updatedAt']);
     _sudahSeekAwal = false;
@@ -5072,6 +5119,7 @@ class _RuangNontonState extends State<RuangNontonPage>
       _sudahSeekAwal = false;
       tandaiRemote();
       _muatYtIframe(vidBaru, _seekAwal);
+      _bersihkanObrolan();
       final v = video;
       if (v != null) {
         setState(() => video = v.salin(
@@ -5133,6 +5181,7 @@ class _RuangNontonState extends State<RuangNontonPage>
       _sudahSeekAwal = false;
       tandaiRemote();
       _web!.loadRequest(Uri.parse(urlBaru));
+      _bersihkanObrolan();
       final v = video;
       if (v != null) {
         setState(() => video = v.salin(id: midBaru, link: urlBaru));
@@ -6048,7 +6097,17 @@ class _RuangNontonState extends State<RuangNontonPage>
     if (_modeYt && _videoIdYt.isNotEmpty) {
       _seekAwal = _pPos;
       _sudahSeekAwal = false;
-      _muatYtIframe(_videoIdYt, _seekAwal);
+      if (_ytModeNative) {
+        final w2 = _web;
+        if (w2 != null) {
+          w2.loadRequest(
+              Uri.parse('https://m.youtube.com/watch?v=$_videoIdYt'));
+        } else {
+          _muatYtIframe(_videoIdYt, _seekAwal);
+        }
+      } else {
+        _muatYtIframe(_videoIdYt, _seekAwal);
+      }
       return;
     }
     final w = _web;
@@ -6520,49 +6579,6 @@ class _RuangNontonState extends State<RuangNontonPage>
         padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
         decoration: const BoxDecoration(color: Color(0xFF0F0F19)),
         child: Row(children: [
-          GestureDetector(
-            onTap: _toggleSuara,
-            child: Stack(clipBehavior: Clip.none, children: [
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.35),
-                      blurRadius: 10,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
-                ),
-                child: Icon(
-                  _suaraAktif ? Icons.mic_rounded : Icons.mic_off_rounded,
-                  color: _suaraAktif ? _rose : Colors.black54,
-                  size: 28,
-                ),
-              ),
-              Positioned(
-                right: -2,
-                bottom: -2,
-                child: Container(
-                  width: 14,
-                  height: 14,
-                  decoration: BoxDecoration(
-                    color: !_suaraAktif
-                        ? Colors.grey.shade600
-                        : _suaraSambung
-                            ? const Color(0xFF2ECC71)
-                            : const Color(0xFFFFC312),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.black, width: 2),
-                  ),
-                ),
-              ),
-            ]),
-          ),
-          const SizedBox(width: 6),
           Expanded(
             child: TextField(
               controller: _inputCtrl,
