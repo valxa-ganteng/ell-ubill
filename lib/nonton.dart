@@ -3458,19 +3458,6 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
     _ctrl.setOnConsoleMessage((m) {
       if (m.level == JavaScriptLogLevel.error) _diagErr = m.message;
     });
-    Timer.periodic(const Duration(seconds: 2), (t) async {
-      if (!mounted) return t.cancel();
-      if (_p.id != 'youtube') return t.cancel();
-      try {
-        final r = await _ctrl
-            .runJavaScriptReturningResult(
-                "document.readyState + ' video=' + document.querySelectorAll('ytm-rich-item-renderer, ytm-video-with-context-renderer').length + ' teks=' + (document.body ? document.body.innerText.length : 0) + ' tinggi=' + (document.body ? document.body.scrollHeight : 0) + ' layar=' + window.innerWidth + 'x' + window.innerHeight")
-            .timeout(const Duration(seconds: 2));
-        if (mounted) setState(() => _diagJs = r.toString());
-      } catch (e) {
-        if (mounted) setState(() => _diagJs = 'gagal cek: $e');
-      }
-    });
     try {
       final plat = _ctrl.platform;
       if (plat is AndroidWebViewController) {
@@ -3491,8 +3478,18 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
           plat.setMediaPlaybackRequiresUserGesture(false);
         }
       } catch (_) {}
-      _ctrl.loadRequest(Uri.parse(_p.urlAwal));
+      _muatAwal();
     });
+  }
+
+  Future<void> _muatAwal() async {
+    if (_p.id == 'youtube') {
+      try {
+        await WebViewCookieManager().setCookie(const WebViewCookie(
+            name: 'PREF', value: 'f6=400', domain: '.youtube.com'));
+      } catch (_) {}
+    }
+    if (mounted) await _ctrl.loadRequest(Uri.parse(_p.urlAwal));
   }
 
   @override
@@ -3824,24 +3821,6 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
                     ),
                   ),
                 ),
-              Positioned(
-                left: 8,
-                right: 8,
-                bottom: 8,
-                child: IgnorePointer(
-                  child: Container(
-                    padding: const EdgeInsets.fromLTRB(8, 5, 8, 5),
-                    color: Colors.black.withValues(alpha: 0.72),
-                    child: Text(
-                      'muat $_muat% sedang=$_sedangMuat gagal=$_gagalMuat\njs: $_diagJs\nerr: $_diagErr\n$_url',
-                      maxLines: 4,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          color: Colors.amberAccent, fontSize: 10),
-                    ),
-                  ),
-                ),
-              ),
               if (_sedangMuat && !_gagalMuat)
                 Center(
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
