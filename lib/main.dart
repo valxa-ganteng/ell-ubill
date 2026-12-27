@@ -75,11 +75,30 @@ class Gerbang extends StatelessWidget {
 
   Future<void> masuk(BuildContext context) async {
     final pesan = ScaffoldMessenger.of(context);
-    try {
-      await FirebaseAuth.instance.signInWithProvider(GoogleAuthProvider());
-    } catch (e) {
-      pesan.showSnackBar(SnackBar(content: Text('Gagal masuk: $e')));
+    Object? terakhir;
+    for (var coba = 0; coba < 3; coba++) {
+      try {
+        await FirebaseAuth.instance
+            .signInWithProvider(GoogleAuthProvider());
+        return;
+      } catch (e) {
+        terakhir = e;
+        final teks = e.toString();
+        final bisaCobaLagi = teks.contains('encryption key') ||
+            teks.contains('unknown') ||
+            teks.contains('network') ||
+            teks.contains('too-many-requests');
+        if (!bisaCobaLagi || coba == 2) break;
+        await Future.delayed(Duration(seconds: coba + 1));
+      }
     }
+    debugPrint('Gagal masuk Google: $terakhir');
+    pesan.showSnackBar(
+      const SnackBar(
+        content: Text(
+            'Gagal masuk Google. Tutup aplikasi ini, buka lagi, lalu coba sekali lagi. Kalau masih gagal, restart HP kamu dulu.'),
+      ),
+    );
   }
 
   @override
