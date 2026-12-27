@@ -1219,6 +1219,130 @@ class _NontonPageState extends State<NontonPage> {
     );
   }
 
+  /// Strip dua orang seperti deretan avatar di lobby Rave:
+  /// Ell membuka panel aktivitas, Ubill membuka status berdua.
+  Widget _orangStrip() {
+    Widget orang(String nama, List<Color> warna, String foto, Color titik,
+        VoidCallback ketuk) =>
+        GestureDetector(
+          onTap: ketuk,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Stack(clipBehavior: Clip.none, children: [
+              _Avatar(huruf: _huruf(nama), ukuran: 52, warna: warna, foto: foto),
+              Positioned(
+                right: 0,
+                bottom: 0,
+                child: Container(
+                  width: 13,
+                  height: 13,
+                  decoration: BoxDecoration(
+                    color: titik,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: _surface, width: 2),
+                  ),
+                ),
+              ),
+            ]),
+            const SizedBox(height: 6),
+            Text(nama,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: _gaya(12, FontWeight.w500)),
+          ]),
+        );
+    return Row(children: [
+      orang(namaA, _kEll, fotoA, _cyan, _aktivitas),
+      const SizedBox(width: 18),
+      orang(namaP, _kUbill, fotoP, _online, _statusBerdua),
+    ]);
+  }
+
+  /// Kartu sumber cepat ala ketukan sumber di lobby Rave:
+  /// membuka halaman platform langsung tanpa lewat pemilih.
+  Widget _kartuSumber() {
+    Widget kartu(_Platform p, Widget lambang, String sub) => Expanded(
+          child: SizedBox(
+            height: 88,
+            child: Material(
+              color: _kaca,
+              shape: _bentuk(16),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => _PlatformPage(
+                            platform: p,
+                            dariRuang: false,
+                            rayAktif: rayAktif)),
+                  );
+                },
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        lambang,
+                        Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(p.nama, style: _gaya(14, FontWeight.w700)),
+                              Text(sub,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: _gaya(11, FontWeight.w400, _variant)),
+                            ]),
+                      ]),
+                ),
+              ),
+            ),
+          ),
+        );
+    final yt =
+        _semuaPlatform.firstWhere((p) => p.id == 'youtube', orElse: () => _semuaPlatform.first);
+    final nf =
+        _semuaPlatform.firstWhere((p) => p.id == 'netflix', orElse: () => _semuaPlatform.first);
+    return Row(children: [
+      kartu(
+        yt,
+        Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            color: const Color(0xFFFF0033),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: const Icon(Icons.play_arrow_rounded,
+              color: Colors.white, size: 24),
+        ),
+        'Jelajah & cari video',
+      ),
+      const SizedBox(width: 12),
+      kartu(
+        nf,
+        Container(
+          width: 38,
+          height: 38,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: Colors.black,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: _outlineVar),
+          ),
+          child: const Text('N',
+              style: TextStyle(
+                  color: _danger,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  height: 1)),
+        ),
+        'Pakai akun Netflix kamu',
+      ),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -1238,6 +1362,10 @@ class _NontonPageState extends State<NontonPage> {
                 const SizedBox(height: 16),
                 _banner(),
                 _bannerGabung(),
+                const SizedBox(height: 16),
+                _orangStrip(),
+                const SizedBox(height: 16),
+                _kartuSumber(),
                 const SizedBox(height: 24),
                 Row(children: [
                   const Icon(Icons.public, color: Colors.white, size: 18),
