@@ -2402,11 +2402,15 @@ const _jsTemaGelapDesktop = r'''
     s.textContent =
       'html { color-scheme: dark !important; }' +
       'html, body, ytd-app, ytd-page-manager, #page-manager {' +
-      'background: #0f0f0f !important;' +
-      'background-color: #0f0f0f !important;' +
+      'background: transparent !important;' +
+      'background-color: transparent !important;' +
       'color: #f1f1f1 !important; }' +
+      'body { padding-bottom: 66px !important; }' +
       'ytd-masthead, #masthead-container {' +
-      'background-color: #0f0f0f !important;' +
+      'background: rgba(15, 15, 25, 0.82) !important;' +
+      'background-color: rgba(15, 15, 25, 0.82) !important;' +
+      'backdrop-filter: blur(14px) !important;' +
+      '-webkit-backdrop-filter: blur(14px) !important;' +
       'color: #ffffff !important; }' +
       '#title, #video-title, .title, ytd-rich-grid-media h3,' +
       'ytd-video-renderer #video-title, .yt-core-attributed-string {' +
@@ -2414,17 +2418,56 @@ const _jsTemaGelapDesktop = r'''
       '#metadata, .metadata, ytd-video-meta-block, #byline {' +
       'color: #aaaaaa !important; }' +
       'ytd-feed-filter-chip-bar-renderer, #chip-bar {' +
-      'background-color: #0f0f0f !important; }' +
+      'display: none !important; height: 0 !important;' +
+      'opacity: 0 !important; }' +
       '::selection { background: rgba(255, 0, 0, 0.35) !important; }';
     (document.head || document.documentElement).appendChild(s);
   }
+  function pasangNav() {
+    try {
+      if (document.getElementById('ell-bottomnav')) return;
+      var nav = document.createElement('div');
+      nav.id = 'ell-bottomnav';
+      nav.style.cssText =
+        'position:fixed;left:0;right:0;bottom:0;z-index:9999;' +
+        'display:flex;justify-content:space-around;align-items:center;' +
+        'background:rgba(15,15,25,0.88);' +
+        'border-top:1px solid rgba(255,255,255,0.08);' +
+        'backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);' +
+        'padding:6px 0 calc(env(safe-area-inset-bottom) + 6px);' +
+        'font-family:Roboto,Arial,sans-serif;';
+      var items = [
+        ['\u2302', 'Beranda', 'https://www.youtube.com/'],
+        ['\u26A1', 'Shorts', 'https://www.youtube.com/shorts'],
+        ['+', 'Buat', 'https://www.youtube.com/upload'],
+        ['\u25AD', 'Langganan',
+            'https://www.youtube.com/feed/subscriptions'],
+        ['\uD83D\uDC64', 'Profil', 'https://www.youtube.com/account']
+      ];
+      for (var i = 0; i < items.length; i++) {
+        (function (it) {
+          var b = document.createElement('div');
+          b.style.cssText =
+            'display:flex;flex-direction:column;align-items:center;' +
+            'color:#ffffff;cursor:pointer;min-width:56px;';
+          b.innerHTML =
+            '<div style="font-size:19px;line-height:1.15">' + it[0] +
+            '</div>' + '<div style="font-size:10px">' + it[1] + '</div>';
+          b.onclick = function () { window.location.href = it[2]; };
+          nav.appendChild(b);
+        })(items[i]);
+      }
+      (document.body || document.documentElement).appendChild(nav);
+    } catch (e) {}
+  }
   pasangDark();
+  pasangNav();
   if (!window.__ellTemaDesktopObs) {
     window.__ellTemaDesktopObs = true;
     var t = null;
     var obs = new MutationObserver(function () {
       if (t) clearTimeout(t);
-      t = setTimeout(pasangDark, 250);
+      t = setTimeout(function () { pasangDark(); pasangNav(); }, 250);
     });
     try {
       obs.observe(document.documentElement,
@@ -3404,7 +3447,8 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
       onPermissionRequest: (r) => r.grant(),
     )
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(Colors.black)
+      ..setBackgroundColor(
+          _p.id == 'youtube' ? Colors.transparent : Colors.black)
       ..setUserAgent(_uaUntukPlatform(_p.id))
       ..setNavigationDelegate(NavigationDelegate(
         // Blokir intent://, market://, nflx:// dkk: tidak pernah ada
