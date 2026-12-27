@@ -2428,6 +2428,9 @@ const _jsTemaGelapDesktop = r'''
       'ytd-masthead ytd-topbar-menu-button-renderer,' +
       'ytd-masthead #create-button, ytd-masthead #menu-button {' +
       'display: none !important; }' +
+      'ytd-searchbox .search-icon { display: none !important; }' +
+      'ytd-masthead #inner-container { padding-left: 54px !important; }' +
+      'ytd-topbar-logo-renderer, ytd-masthead #start, ytd-masthead #logo-container { display: flex !important; visibility: visible !important; }' +
       '::selection { background: rgba(255, 0, 0, 0.35) !important; }';
     (document.head || document.documentElement).appendChild(s);
   }
