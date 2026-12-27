@@ -19,6 +19,9 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_video/media_kit_video.dart';
+import 'package:youtube_explode_dart/youtube_explode_dart.dart' hide Video;
 
 const _surface = Color(0xFF0A0A0A);
 const _surfaceDim = Color(0xFF121212);
@@ -2273,8 +2276,8 @@ const _jsTemaYoutube = r'''
       'ytm-browse, ytm-rich-grid-renderer, ytm-pivot-bar-renderer,' +
       'ytm-video-with-context-renderer, ytm-shelf-renderer,' +
       'ytm-horizontal-list-renderer, #content, #contents {' +
-      'background: transparent !important;' +
-      'background-color: transparent !important; color: #FFFFFF !important; }' +
+      'background: #0f0f0f !important;' +
+      'background-color: #0f0f0f !important; color: #FFFFFF !important; }' +
       'ytm-feed-filter-chip-bar-renderer, .chip-bar-container,' +
       '.chip-bar-renderer, ytm-chip-cloud-renderer, .sticky-player,' +
       '.mobile-topbar-header-content, ytm-mealbar-promo-renderer,' +
@@ -2282,10 +2285,7 @@ const _jsTemaYoutube = r'''
       'display: none !important; height: 0 !important;' +
       'opacity: 0 !important; pointer-events: none !important; }' +
       'ytm-pivot-bar-renderer, ytm-mobile-topbar-renderer {' +
-      'background: rgba(15, 15, 25, 0.35) !important;' +
-      'box-shadow: 0 -18px 24px rgba(15, 15, 25, 0.35) !important;' +
-      'backdrop-filter: blur(12px) !important;' +
-      '-webkit-backdrop-filter: blur(12px) !important;' +
+      'background: rgba(15, 15, 25, 0.92) !important;' +
       'border: none !important; border-top: none !important; }' +
       'body, ytm-app, a, span, div, p, h1, h2, h3, .title,' +
       '.yt-core-attributed-string { color: #FFFFFF !important; }' +
@@ -3744,6 +3744,20 @@ class _RuangNontonState extends State<RuangNontonPage>
   bool _webDipakaiYtIframe = false;
   bool _ytModeNative = false;
   bool _obrolanSesiBaru = false;
+  // --- Mode stream langsung (pola Rave: extractor + player sendiri) ---
+  bool _ytModeStream = false;
+  bool _streamMencoba = false;
+  bool _streamPernahMain = false;
+  String _streamVideoIdAktif = '';
+  String _streamGagalVideoId = '';
+  String _streamAudioUrl = '';
+  double _streamMulaiTertunda = 0;
+  int _streamGenerasi = 0;
+  Player? _streamPlayer;
+  VideoController? _streamVideoCtrl;
+  final List<StreamSubscription<dynamic>> _subStream = [];
+  List<dynamic> _streamVideoOnly = [];
+  DateTime _streamUiTerakhir = DateTime.fromMillisecondsSinceEpoch(0);
   List<String> _ytKualitasTersedia = const [];
   String _ytKualitasAktif = '';
   String _ytKualitasDipilih = '';
@@ -3829,10 +3843,10 @@ class _RuangNontonState extends State<RuangNontonPage>
     if (browserAktif) {
       final wa = widget.webAwal;
       if (_modeYt) {
-        // YouTube di ruang selalu pemutar IFrame tersendiri; WebView
-        // jelajah m.youtube tidak diadopsi (halaman jelajah tetap
-        // tempat tunneling & auto-connect).
-        _muatYtIframe(_videoIdYt, _seekAwal);
+        // YouTube di ruang: stream langsung (pola Rave) dulu, turun
+        // ke IFrame bila extractor gagal. WebView jelajah m.youtube
+        // tidak diadopsi (tetap tempat tunneling & auto-connect).
+        _muatYtJalur(_videoIdYt, _seekAwal);
       } else if (wa != null) {
         _adopsiWeb(wa, video!.link);
       } else {
@@ -3862,6 +3876,7 @@ class _RuangNontonState extends State<RuangNontonPage>
     _subPeserta?.cancel();
     _timerOverlay?.cancel();
     _timerLabel?.cancel();
+    _musnahkanStream();
     _stopTimerLevel();
     _lepasKehadiran();
     _wakelock(false);
@@ -4093,10 +4108,12 @@ class _RuangNontonState extends State<RuangNontonPage>
       final vid = _videoIdYtDariLink(url) ?? _videoIdYt;
       if (vid.isNotEmpty) {
         _penerusSinkronWeb = null;
-        _muatYtIframe(vid, _seekAwal);
+        _muatYtJalur(vid, _seekAwal);
         return;
       }
     }
+    _ytModeStream = false;
+    _musnahkanStream();
     if (holder != null) {
       _adopsiWeb(holder, url);
       return;
@@ -4253,6 +4270,10 @@ class _RuangNontonState extends State<RuangNontonPage>
   // halaman melapor lewat SyncBridge; perubahan dikirim ke Firebase
   // Realtime Database di watch_rooms/{roomId} agar kedua akun sinkron.
   Future<void> _kontrol(String perintah, [double detik = 0]) async {
+    if (_ytModeStream && _modeYt) {
+      await _kontrolStream(perintah, detik);
+      return;
+    }
     final c = _web;
     if (c == null) return;
     try {
@@ -4319,6 +4340,7 @@ class _RuangNontonState extends State<RuangNontonPage>
     final judul = (m['title'] ?? '').toString();
     final url = (m['url'] ?? '').toString();
     final iklan = m['ad'] == true;
+    if (_ytModeStream) return; // laporan stream ditangani listener player
     if (judul.isNotEmpty) _perbaruiJudulDariHalaman(judul);
     if (url.isNotEmpty) _urlWeb = url;
     if (!mounted) return;
@@ -4401,10 +4423,16 @@ class _RuangNontonState extends State<RuangNontonPage>
       return;
     }
     final ev = (m['event'] ?? '').toString();
+    if (_ytModeStream) return; // laporan stream ditangani listener player
     if (ev.startsWith('error') && !_ytModeNative) {
-      // Embed ditolak/diblokir YouTube (mis. error 152): putar video
-      // lewat halaman aslinya di WebView yang sama supaya tetap bisa
+      // Embed ditolak/diblokir YouTube (mis. error 152): coba stream
+      // langsung dulu; bila stream juga gagal untuk video ini, turun
+      // ke halaman native di WebView yang sama supaya tetap bisa
       // ditonton & tersinkron, bukan berhenti di kartu error.
+      if (_streamGagalVideoId != _videoIdYt && !_ytModeStream) {
+        _muatYtStream(_videoIdYt, _ytPos);
+        return;
+      }
       _ytModeNative = true;
       _sudahSeekAwal = false;
       _seekAwal = _ytPos;
@@ -4667,10 +4695,342 @@ class _RuangNontonState extends State<RuangNontonPage>
     ));
   }
 
+  String _kunciKualitasDariTinggi(int h) {
+    if (h >= 2160) return 'hd2160';
+    if (h >= 1440) return 'hd1440';
+    if (h >= 1080) return 'hd1080';
+    if (h >= 720) return 'hd720';
+    if (h >= 480) return 'large';
+    if (h >= 360) return 'medium';
+    if (h >= 240) return 'small';
+    return 'tiny';
+  }
+
+  int _tinggiDariKunciKualitas(String q) {
+    switch (q) {
+      case 'hd2160':
+        return 2160;
+      case 'hd1440':
+        return 1440;
+      case 'hd1080':
+        return 1080;
+      case 'hd720':
+        return 720;
+      case 'large':
+        return 480;
+      case 'medium':
+        return 360;
+      case 'small':
+        return 240;
+      default:
+        return 144;
+    }
+  }
+
+  /// Hancurkan player stream (bila ada) dan batalkan semua listenernya.
+  void _musnahkanStream() {
+    for (final s in _subStream) {
+      s.cancel();
+    }
+    _subStream.clear();
+    final p = _streamPlayer;
+    _streamPlayer = null;
+    _streamVideoCtrl = null;
+    if (p != null) {
+      try {
+        p.dispose().catchError((_) => null);
+      } catch (_) {}
+    }
+  }
+
+  /// Jalur utama YouTube ruang: stream langsung pola Rave dulu. Bila
+  /// extractor gagal, _muatYtStream turun ke IFrame; bila embed
+  /// ditolak, _dariYt turun lagi ke halaman native. Tidak berhenti
+  /// di kartu error selama masih ada jalur yang bisa memutar.
+  void _muatYtJalur(String videoId, double mulai) {
+    if (videoId.isEmpty) return;
+    _streamGagalVideoId = '';
+    _muatYtStream(videoId, mulai);
+  }
+
+  /// Muat YouTube lewat stream langsung: manifest dari extractor,
+  /// lalu video adaptive + audio terpisah disatukan player sendiri
+  /// (media_kit/mpv). Laporan sinkron memakai variabel yang sama
+  /// dengan jalur IFrame (_ytPos/_ytMain/_ytBuffer/_ytDur).
+  Future<void> _muatYtStream(String videoId, double mulai) async {
+    if (videoId.isEmpty) return;
+    final generasi = ++_streamGenerasi;
+    _streamVideoIdAktif = videoId;
+    _streamMencoba = true;
+    _ytModeNative = false;
+    _streamAudioUrl = '';
+    _streamMulaiTertunda = mulai;
+    _musnahkanStream();
+    if (mounted) setState(() {});
+    final yt = YoutubeExplode();
+    try {
+      final manifest = await yt.videos.streams.getManifest(videoId);
+      if (!mounted || generasi != _streamGenerasi || _videoIdYt != videoId) {
+        return;
+      }
+      try {
+        final meta = await yt.videos.get(videoId);
+        if (mounted &&
+            generasi == _streamGenerasi &&
+            _videoIdYt == videoId) {
+          _perbaruiJudulDariHalaman(meta.title);
+        }
+      } catch (_) {}
+      if (!mounted || generasi != _streamGenerasi || _videoIdYt != videoId) {
+        return;
+      }
+      final videos = manifest.videoOnly.toList();
+      final audios = manifest.audioOnly.toList();
+      if (videos.isEmpty) throw StateError('tidak ada stream video');
+      videos.sort((a, b) {
+        final ca = a.container.name == 'mp4' ? 1 : 0;
+        final cb = b.container.name == 'mp4' ? 1 : 0;
+        if (ca != cb) return cb - ca;
+        final ha = a.videoResolution.height;
+        final hb = b.videoResolution.height;
+        if (ha != hb) return hb - ha;
+        return b.bitrate.compareTo(a.bitrate);
+      });
+      _streamVideoOnly = videos;
+      if (audios.isNotEmpty) {
+        _streamAudioUrl = audios.withHighestBitrate().url.toString();
+      }
+      final kunciSet = <String>{};
+      for (final v in videos) {
+        kunciSet.add(_kunciKualitasDariTinggi(v.videoResolution.height));
+      }
+      bool kunciAda(String k) => kunciSet.contains(k);
+      _ytKualitasTersedia = _daftarKualitasYt.where(kunciAda).toList();
+      final videoPick = videos.first;
+      try {
+        MediaKit.ensureInitialized();
+      } catch (_) {}
+      final player = Player();
+      final vc = VideoController(player);
+      _streamPlayer = player;
+      _streamVideoCtrl = vc;
+      _ytModeStream = true;
+      _streamPernahMain = false;
+      _ytKualitasAktif =
+          _kunciKualitasDariTinggi(videoPick.videoResolution.height);
+      _ytKualitasDipilih = _ytKualitasAktif;
+      _ytIklan = false;
+      _ytSiap = false;
+      _ytBuffer = true;
+      _pasangListenerStream(player);
+      if (mounted) setState(() {});
+      await player.open(Media(videoPick.url.toString()), play: true);
+      if (generasi != _streamGenerasi) return;
+      if (_streamAudioUrl.isNotEmpty) {
+        await player.setAudioTrack(AudioTrack.uri(_streamAudioUrl));
+      }
+      await player.setRate(_ytRate > 0 ? _ytRate : 1.0);
+      await player.setVolume(volume.clamp(0.0, 100.0));
+      if (mulai > 0) {
+        await player.seek(Duration(milliseconds: (mulai * 1000).round()));
+      }
+      if (_pemutarTersembunyi) await player.pause();
+      _streamMencoba = false;
+      _kirimStatusYt(paksa: true);
+    } catch (_) {
+      _streamMencoba = false;
+      _streamGagalVideoId = videoId;
+      if (mounted &&
+          generasi == _streamGenerasi &&
+          _videoIdYt == videoId) {
+        _ytModeStream = false;
+        _musnahkanStream();
+        _muatYtIframe(videoId, mulai);
+        if (mounted) setState(() {});
+      }
+    } finally {
+      try {
+        yt.close();
+      } catch (_) {}
+    }
+  }
+
+  /// Listener player stream -> variabel sinkron yang sama dengan
+  /// laporan JS jalur IFrame, termasuk hormat ke _remoteSampai
+  /// (perintah dari pasangan tidak dipantulkan balik).
+  void _pasangListenerStream(Player player) {
+    for (final s in _subStream) {
+      s.cancel();
+    }
+    _subStream.clear();
+    _subStream.add(player.stream.position.listen((d) {
+      if (!mounted) return;
+      _ytPos = d.inMilliseconds / 1000.0;
+      if (d > Duration.zero) _streamPernahMain = true;
+      final sekarang = DateTime.now();
+      if (sekarang.difference(_streamUiTerakhir).inMilliseconds >= 250) {
+        _streamUiTerakhir = sekarang;
+        setState(() {});
+      }
+      if (!DateTime.now().isBefore(_remoteSampai)) {
+        _kirimStatusYt();
+      }
+    }));
+    _subStream.add(player.stream.duration.listen((d) {
+      if (d.inSeconds > 0) {
+        _ytDur = d.inMilliseconds / 1000.0;
+        if (_streamMulaiTertunda > 0) {
+          final target = _streamMulaiTertunda;
+          _streamMulaiTertunda = 0;
+          _sudahSeekAwal = true;
+          player.seek(
+              Duration(milliseconds: (target * 1000).round()));
+        }
+      }
+    }));
+    _subStream.add(player.stream.playing.listen((b) {
+      if (!mounted) return;
+      if (b) _streamPernahMain = true;
+      if (_ytMain != b) {
+        _ytMain = b;
+        putar = b;
+        if (b) {
+          _ytSiap = true;
+          if (_gagalMuatWeb) setState(() => _gagalMuatWeb = false);
+        }
+        if (!DateTime.now().isBefore(_remoteSampai)) {
+          _kirimStatusYt(paksa: true);
+        }
+        if (mounted) setState(() {});
+      }
+    }));
+    _subStream.add(player.stream.buffering.listen((b) {
+      if (!mounted) return;
+      if (_ytBuffer != b) {
+        _ytBuffer = b;
+        if (!b) _kirimStatusYt(paksa: true);
+        setState(() {});
+      }
+    }));
+    _subStream.add(player.stream.completed.listen((b) {
+      if (b && mounted) {
+        _ytMain = false;
+        putar = false;
+        setState(() {});
+        _kirimStatusYt(paksa: true);
+      }
+    }));
+    _subStream.add(player.stream.error.listen((e) {
+      if (!mounted || !_ytModeStream) return;
+      // Gagal sebelum sempat memutar sama sekali: turun ke IFrame
+      // sebagai jalur penyelamat, jangan berhenti di error.
+      if (!_streamPernahMain && _streamGagalVideoId != _videoIdYt) {
+        _streamGagalVideoId = _videoIdYt;
+        _ytModeStream = false;
+        _musnahkanStream();
+        _muatYtIframe(_videoIdYt, _ytPos);
+        if (mounted) setState(() {});
+      }
+    }));
+  }
+
+  /// Perintah kontrol untuk player stream (cermin __ellCtrl):
+  /// play/pause/seek/rate/volume/mute/quality. cc belum didukung
+  /// di mode ini (subtitle ekstrak terpisah menyusul).
+  Future<void> _kontrolStream(String perintah, double detik) async {
+    final p = _streamPlayer;
+    if (p == null) return;
+    try {
+      switch (perintah) {
+        case 'play':
+          await p.play();
+          break;
+        case 'pause':
+          await p.pause();
+          break;
+        case 'seek':
+          await p.seek(
+              Duration(milliseconds: (detik * 1000).round()));
+          break;
+        case 'rate':
+          if (detik > 0) {
+            _ytRate = detik;
+            await p.setRate(detik);
+          }
+          break;
+        case 'volume':
+          _ytBisu = detik <= 0;
+          await p.setVolume(detik.clamp(0.0, 100.0));
+          break;
+        case 'mute':
+          _ytBisu = detik > 0;
+          await p.setVolume(
+              detik > 0 ? 0.0 : volume.clamp(0.0, 100.0));
+          break;
+        case 'quality':
+          _pilihKualitasStream(detik.toInt());
+          break;
+        default:
+          break;
+      }
+    } catch (_) {}
+  }
+
+  /// Ganti kualitas stream: muat ulang sumber video-only pilihan
+  /// sheet pada posisi/kecepatan/status putar yang sama.
+  Future<void> _pilihKualitasStream(int kode) async {
+    final p = _streamPlayer;
+    if (p == null || _streamVideoOnly.isEmpty) return;
+    if (kode > _daftarKualitasYt.length) return;
+    dynamic pick;
+    if (kode <= 0) {
+      pick = _streamVideoOnly.first;
+    } else {
+      final target =
+          _tinggiDariKunciKualitas(_daftarKualitasYt[kode - 1]);
+      for (final v in _streamVideoOnly) {
+        if (v.videoResolution.height == target) {
+          pick = v;
+          break;
+        }
+      }
+      if (pick == null) {
+        for (final v in _streamVideoOnly) {
+          if (v.videoResolution.height <= target) {
+            pick = v;
+            break;
+          }
+        }
+      }
+      if (pick == null) pick = _streamVideoOnly.first;
+    }
+    final pos = _ytPos;
+    final main = _ytMain;
+    final rate = _ytRate > 0 ? _ytRate : 1.0;
+    _streamMulaiTertunda = pos;
+    try {
+      await p.open(Media(pick.url.toString()), play: true);
+      if (_streamAudioUrl.isNotEmpty) {
+        await p.setAudioTrack(AudioTrack.uri(_streamAudioUrl));
+      }
+      await p.setRate(rate);
+      await p.setVolume(volume.clamp(0.0, 100.0));
+      if (pos > 0) {
+        await p.seek(Duration(milliseconds: (pos * 1000).round()));
+      }
+      if (!main) await p.pause();
+      _ytKualitasAktif =
+          _kunciKualitasDariTinggi(pick.videoResolution.height);
+      if (mounted) setState(() {});
+    } catch (_) {}
+  }
+
   /// Muat pemutar IFrame YouTube (§5) ke controller ruang. Bila
   /// controller saat ini bukan halaman iframe, buat baru (channel
   /// SyncBridge-nya _dariYt); bila sudah iframe, muat ulang HTML-nya.
   void _muatYtIframe(String videoId, double mulai) {
+    _ytModeStream = false;
+    _musnahkanStream();
     _ytModeNative = false;
     _ytKualitasTersedia = const [];
     _ytKualitasAktif = '';
@@ -5104,7 +5464,7 @@ class _RuangNontonState extends State<RuangNontonPage>
   /// tahan saat pasangan buffering, dan seek hanya bila meleset > 2 detik.
   /// Selama iklan lokal (atau buffering lokal) tidak melawan posisi.
   void _terimaStatusYt(Map<String, dynamic> d, bool main, bool buf, double pos) {
-    if (_web == null) return;
+    if (_web == null && !_ytModeStream) return;
     if (_ytIklan) return; // jangan lawan iklan lokal
     final sekarang = DateTime.now();
     void tandaiRemote() =>
@@ -5118,7 +5478,7 @@ class _RuangNontonState extends State<RuangNontonPage>
       _seekAwal = _kompensasiPosisiMentah(pos, d['updatedAt']);
       _sudahSeekAwal = false;
       tandaiRemote();
-      _muatYtIframe(vidBaru, _seekAwal);
+      _muatYtJalur(vidBaru, _seekAwal);
       _bersihkanObrolan();
       final v = video;
       if (v != null) {
@@ -6103,10 +6463,10 @@ class _RuangNontonState extends State<RuangNontonPage>
           w2.loadRequest(
               Uri.parse('https://m.youtube.com/watch?v=$_videoIdYt'));
         } else {
-          _muatYtIframe(_videoIdYt, _seekAwal);
+          _muatYtJalur(_videoIdYt, _seekAwal);
         }
       } else {
-        _muatYtIframe(_videoIdYt, _seekAwal);
+        _muatYtJalur(_videoIdYt, _seekAwal);
       }
       return;
     }
@@ -6179,7 +6539,18 @@ class _RuangNontonState extends State<RuangNontonPage>
     return ColoredBox(
       color: Colors.black,
       child: Stack(fit: StackFit.expand, children: [
-        if (c != null)
+        if (_ytModeStream && _streamVideoCtrl != null)
+          Video(controller: _streamVideoCtrl!, controls: NoVideoControls)
+        else if (_streamMencoba && _streamVideoIdAktif == _videoIdYt)
+          const Center(
+            child: SizedBox(
+              width: 30,
+              height: 30,
+              child: CircularProgressIndicator(
+                  color: Colors.white70, strokeWidth: 2),
+            ),
+          )
+        else if (c != null)
           WebViewWidget(controller: c)
         else
           const Center(
@@ -6217,7 +6588,7 @@ class _RuangNontonState extends State<RuangNontonPage>
               ),
             ),
           ),
-        if ((!_pSiap || _pBuffer || _webMuat < 100) &&
+        if (!_ytModeStream && (!_pSiap || _pBuffer || _webMuat < 100) &&
             !_gagalNf &&
             !_gagalMuatWeb &&
             !_ytIklan)
