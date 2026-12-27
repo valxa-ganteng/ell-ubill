@@ -96,6 +96,7 @@ def pick_formats(info, height=None):
 
     def vkey(f):
         return (
+            0 if (f.get("vcodec") or "").startswith("av01") else 1,
             1 if f.get("ext") == "mp4" else 0,
             f.get("height") or 0,
             f.get("tbr") or 0,
@@ -104,6 +105,7 @@ def pick_formats(info, height=None):
     vids.sort(key=vkey, reverse=True)
     auds.sort(
         key=lambda f: (
+            1 if (f.get("acodec") or "").startswith("mp4a") else 0,
             1 if f.get("ext") in ("m4a", "mp4") else 0,
             f.get("abr") or f.get("tbr") or 0,
         ),

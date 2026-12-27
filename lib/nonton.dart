@@ -1582,6 +1582,67 @@ class _LatarBlurVideo extends StatelessWidget {
   }
 }
 
+/// Animasi lompat ±10 detik: ikon panah melingkar berputar searah
+/// lompatan (gaya Rave), muncul di sisi ketukan selama label tampil.
+class _LompatAnimasi extends StatefulWidget {
+  final bool mundur;
+  final String label;
+  const _LompatAnimasi({required this.mundur, required this.label});
+  @override
+  State<_LompatAnimasi> createState() => _LompatAnimasiState();
+}
+
+class _LompatAnimasiState extends State<_LompatAnimasi>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _putar;
+  late final Animation<double> _turns;
+
+  @override
+  void initState() {
+    super.initState();
+    _putar = AnimationController(
+        vsync: this, duration: const Duration(milliseconds: 550))
+      ..repeat();
+    _turns = Tween<double>(begin: 0, end: widget.mundur ? -1.0 : 1.0)
+        .animate(CurvedAnimation(parent: _putar, curve: Curves.linear));
+  }
+
+  @override
+  void dispose() {
+    _putar.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.45),
+          shape: BoxShape.circle,
+        ),
+        child: RotationTransition(
+          turns: _turns,
+          child: Icon(
+            widget.mundur ? Icons.replay_10 : Icons.forward_10,
+            size: 40,
+            color: Colors.white,
+          ),
+        ),
+      ),
+      const SizedBox(height: 6),
+      Text(widget.label,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 14,
+            fontWeight: FontWeight.w800,
+            shadows: [Shadow(color: Colors.black54, blurRadius: 8)],
+          )),
+    ]);
+  }
+}
+
 /// Loader lingkaran transparan dengan titik putih berdenyut (acuan 1D).
 class _LoaderNadi extends StatefulWidget {
   final double ukuran;
@@ -2312,6 +2373,22 @@ const _jsTemaYoutube = r'''
       obs.observe(document.documentElement, { childList: true, subtree: true });
     } catch (e) {}
   }
+})();
+''';
+
+/// Sembunyikan animasi lompatan bawaan halaman YouTube asli (mode
+/// native): lompatan kini digambar overlay aplikasi sendiri
+/// (_LompatAnimasi) jadi tidak tampil ganda.
+const _jsSembunyiAnimasiYt = r'''
+(function () {
+  var styleId = 'ell-sembunyi-animasi-yt';
+  if (document.getElementById(styleId)) return;
+  var s = document.createElement('style');
+  s.id = styleId;
+  s.textContent =
+    '[class*="doubletap"] { display: none !important; }' +
+    '.ytp-doubletap-ui-legacy { display: none !important; }';
+  (document.head || document.documentElement).appendChild(s);
 })();
 ''';
 
@@ -4771,6 +4848,11 @@ class _RuangNontonState extends State<RuangNontonPage>
             !(_platId == 'netflix' && u.contains('/login'))) {
           await c.runJavaScript(_jsSinkron);
         }
+        if (_modeYt && _ytModeNative) {
+          try {
+            await c.runJavaScript(_jsSembunyiAnimasiYt);
+          } catch (_) {}
+        }
         _izinkanCookiePihakKetiga(c);
         _flushCookie();
         try {
@@ -4888,6 +4970,7 @@ class _RuangNontonState extends State<RuangNontonPage>
         return false;
       }
       final j = Map<String, dynamic>.from(jsonDecode(body) as Map);
+      _streamErrorTerakhir = '';
       final vUrl = (j['videoUrl'] ?? '').toString();
       final aUrl = (j['audioUrl'] ?? '').toString();
       final mUrl = (j['muxedUrl'] ?? '').toString();
@@ -4946,7 +5029,9 @@ class _RuangNontonState extends State<RuangNontonPage>
       _streamMulaiTertunda = mulai;
       _pasangListenerStream(player);
       if (mounted) setState(() {});
-      final pakaiMuxed = vUrl.isEmpty;
+      // Tanpa audio terpisah, video-only akan bisu total; pakai
+      // muxed (sudah termasuk suara) bila tersedia.
+      final pakaiMuxed = vUrl.isEmpty || (aUrl.isEmpty && mUrl.isNotEmpty);
       await player.open(Media(pakaiMuxed ? mUrl : vUrl), play: true);
       if (generasi != _streamGenerasi) return true;
       if (!pakaiMuxed && aUrl.isNotEmpty) {
@@ -7010,14 +7095,15 @@ class _RuangNontonState extends State<RuangNontonPage>
           ),
         ),
         if (_labelGeser.isNotEmpty)
-          Center(
-            child: Text(
-              _labelGeser,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                shadows: [Shadow(color: Colors.black54, blurRadius: 8)],
+          Align(
+            alignment: _labelGeser.startsWith('-')
+                ? Alignment.centerLeft
+                : Alignment.centerRight,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 30),
+              child: _LompatAnimasi(
+                mundur: _labelGeser.startsWith('-'),
+                label: _labelGeser,
               ),
             ),
           ),
@@ -7473,7 +7559,6 @@ class _RuangNontonState extends State<RuangNontonPage>
                       aspectRatio: 16 / 9,
                       child: _playerYtArea(penuh: false),
                     ),
-                  if (_modeYt && !_pemutarTersembunyi) _stripDiagnostikYt(),
                   if (!_kontrolDiAtasVideo && !_pemutarTersembunyi)
                     _barKontrolBawah(),
                   if (_panelChatBuka)
