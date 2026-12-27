@@ -4859,7 +4859,12 @@ class _RuangNontonState extends State<RuangNontonPage>
       }
     });
     if (DateTime.now().isBefore(_remoteSampai)) return;
-    _kirimStatus(paksa: ev == 'play' || ev == 'pause' || ev == 'seek');
+    _kirimStatus(
+        paksa: ev == 'play' ||
+            ev == 'pause' ||
+            ev == 'seek' ||
+            ev == 'waiting' ||
+            ev == 'playing');
   }
 
   /// Laporan status dari halaman IFrame YouTube (SyncBridge halaman
@@ -4944,7 +4949,8 @@ class _RuangNontonState extends State<RuangNontonPage>
       final tj = (m['title'] ?? '').toString();
       if (tj.isNotEmpty) _perbaruiJudulDariHalaman(tj);
     }
-    _kirimStatusYt(paksa: ev == 'state1' || ev == 'state2');
+    _kirimStatusYt(
+        paksa: ev == 'state1' || ev == 'state2' || ev == 'state3');
   }
 
   void _terimaStatus(Map<String, dynamic> d) {
@@ -5525,7 +5531,9 @@ class _RuangNontonState extends State<RuangNontonPage>
       if (!mounted) return;
       if (_ytBuffer != b) {
         _ytBuffer = b;
-        if (!b) _kirimStatusYt(paksa: true);
+        if (!DateTime.now().isBefore(_remoteSampai)) {
+          _kirimStatusYt(paksa: true);
+        }
         setState(() {});
       }
     }));
