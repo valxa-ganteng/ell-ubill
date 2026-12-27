@@ -3327,6 +3327,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
   Timer? _muatTimer;
   bool _sedangMuat = true;
   DateTime? _muatMulai;
+  Timer? _timerCekKonten;
 
   _Platform get _p => widget.platform;
 
@@ -3381,6 +3382,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
           _url = u;
           _urlWebDariJelajah = u;
           _muatTimer?.cancel();
+          _timerCekKonten?.cancel();
           _sedangMuat = false;
           if (mounted) {
             setState(() {
@@ -3462,6 +3464,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _muatTimer?.cancel();
+    _timerCekKonten?.cancel();
     _alamatCtrl.dispose();
     super.dispose();
   }
@@ -3477,6 +3480,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
     _gagalMuat = false;
     _muatMulai = DateTime.now();
     _jadwalkanBatasMuat();
+    _mulaiCekKonten();
   }
 
   void _jadwalkanBatasMuat() {
@@ -3504,6 +3508,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
     }
     if (!mounted) return;
     _sedangMuat = false;
+    _timerCekKonten?.cancel();
     setState(() {
       if (selesai) {
         _muat = 100;
@@ -3511,6 +3516,41 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
       } else {
         _gagalMuat = true;
       }
+    });
+  }
+
+  /// Poller isi DOM: progress WebView YouTube bisa nyangkut di
+  /// angka tengah (mis. 70%) karena event load tidak pernah datang,
+  /// padahal halaman sudah ter-render. Kelengkapan dinilai dari isi
+  /// halaman: YouTube = ada kartu video di feed; platform lain =
+  /// readyState complete dengan isi body.
+  void _mulaiCekKonten() {
+    _timerCekKonten?.cancel();
+    _timerCekKonten = Timer.periodic(const Duration(seconds: 1), (_) {
+      _cekKontenSekali();
+    });
+  }
+
+  Future<void> _cekKontenSekali() async {
+    if (!mounted || !_sedangMuat) return;
+    var selesai = false;
+    try {
+      final js = _p.id == 'youtube'
+          ? "document.querySelectorAll('ytm-rich-item-renderer, ytm-video-with-context-renderer, ytm-item-section-renderer').length"
+          : "document.readyState === 'complete' && document.body ? document.body.children.length : 0";
+      final r = await _ctrl
+          .runJavaScriptReturningResult(js)
+          .timeout(const Duration(seconds: 2));
+      final n = r is num ? r.toInt() : (int.tryParse(r.toString()) ?? 0);
+      selesai = _p.id == 'youtube' ? n > 0 : n > 3;
+    } catch (_) {}
+    if (!mounted || !selesai || !_sedangMuat) return;
+    _sedangMuat = false;
+    _muatTimer?.cancel();
+    _timerCekKonten?.cancel();
+    setState(() {
+      _muat = 100;
+      _gagalMuat = false;
     });
   }
 
