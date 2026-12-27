@@ -8,7 +8,35 @@ Aplikasi akan memakai server ini **hanya bila** URL server diisi di aplikasi:
 **Pengaturan → Server stream → URL server + Token → Simpan**.
 Bila URL dikosongkan, aplikasi kembali ke extractor langsung dari HP.
 
-## Deploy di Render (gratis, paling mudah untuk pemula)
+## Deploy di Koyeb (gratis, tanpa kartu — cara utama)
+
+Koyeb punya instance gratis kecil (512 MB RAM) dan biasanya tidak meminta
+kartu. Repo ini sudah disiapkan: ada `Dockerfile` di root repo yang
+membangun program dari folder `server/`.
+
+1. Buka https://koyeb.com → **Sign up** → **Continue with GitHub**
+   (akun GitHub yang punya repo ell-ubill: `valxa-ganteng`).
+2. Klik **Create** / **New Web Service** → **Deploy from GitHub**.
+3. Pilih repo `valxa-ganteng/ell-ubill`, branch
+   `arena/0b9e9823-ell-ubill`.
+4. Builder: **Docker** (Dockerfile di root repo terdeteksi otomatis).
+5. Instance: yang **Nano / Free** (512 MB). Region: **Frankfurt**.
+6. Environment variable: Key `ELL_TOKEN`, Value `ellubill-stream`.
+7. Port: `8000`. Health check (kalau diminta): `/health`.
+8. Deploy. Alamatnya akan berbentuk
+   `https://<nama>.koyeb.app`. Buka alamat itu — harus muncul
+   `{"ok": true, "service": "ell-ubill-stream"}`.
+
+Catatan: plan gratis Koyeb bisa meminta kartu di wilayah tertentu.
+Kalau diminta kartu, berhenti dan coba region lain (Washington)
+atau kabari — jangan isi kartu dulu.
+
+## Deploy di Render (perlu kartu verifikasi $1)
+
+Catatan 2026-12-27: Render sekarang sering meminta kartu hanya untuk
+verifikasi anti-penyalahgunaan walau paketnya $0 (authorization $1
+sementara yang langsung kembali). Tanpa kartu, pembuatan service
+bisa diblokir. Kalau kamu punya kartu, cara di bawah tetap berlaku.
 
 1. Buka https://render.com → **Sign up** (bisa pakai akun GitHub, gratis).
 2. Di dashboard Render: **New +** → **Web Service**.
