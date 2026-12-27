@@ -28,6 +28,8 @@ const _uaStreamYt =
 
 /// Token bawaan server stream (harus sama dengan ELL_TOKEN di server).
 const _serverTokenBawaan = 'ellubill-stream';
+const _serverUrlBawaan =
+    'https://ell-ubill-production.up.railway.app';
 const _surface = Color(0xFF0A0A0A);
 const _surfaceDim = Color(0xFF121212);
 const _containerLow = Color(0xFF141229);
@@ -3500,6 +3502,9 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
   bool _sudahDesktop = false;
   bool _sudahTrending = false;
   bool _feedKosongMentok = false;
+  List<Map<String, dynamic>> _feedNative = [];
+  bool _feedNativeMuat = false;
+  bool _feedNativeCoba = false;
 
   _Platform get _p => widget.platform;
 
@@ -3793,6 +3798,261 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
     });
   }
 
+  /// Ambil daftar video asli dari server sendiri untuk panel
+  /// penyelamat saat WebView signed-out tetap kosong. Sekali
+  /// per kemunculan panel; tombol segarkan yang memuat ulang.
+  Future<void> _muatFeedNative() async {
+    if (_feedNativeCoba) return;
+    _feedNativeCoba = true;
+    if (mounted) setState(() => _feedNativeMuat = true);
+    final client = HttpClient();
+    client.connectionTimeout = const Duration(seconds: 20);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      var base = (prefs.getString('ntn_serverUrl') ?? '').trim();
+      if (base.isEmpty) base = _serverUrlBawaan;
+      base = base.replaceAll(RegExp(r'/+$'), '');
+      final tokenMentah =
+          (prefs.getString('ntn_serverToken') ?? '').trim();
+      final token =
+          tokenMentah.isNotEmpty ? tokenMentah : _serverTokenBawaan;
+      final req = await client
+          .getUrl(Uri.parse('$base/api/feed'))
+          .timeout(const Duration(seconds: 30));
+      req.headers.set('X-Ell-Token', token);
+      final resp =
+          await req.close().timeout(const Duration(seconds: 90));
+      final body = await resp
+          .transform(utf8.decoder)
+          .join()
+          .timeout(const Duration(seconds: 90));
+      if (resp.statusCode != 200) return;
+      final j = Map<String, dynamic>.from(jsonDecode(body) as Map);
+      final vids = (j['videos'] as List?) ?? [];
+      final hasil = vids
+          .whereType<Map>()
+          .map((m) => Map<String, dynamic>.from(m))
+          .toList();
+      if (!mounted) return;
+      setState(() => _feedNative = hasil);
+    } catch (_) {
+    } finally {
+      client.close(force: true);
+      if (mounted) setState(() => _feedNativeMuat = false);
+    }
+  }
+
+  String _formatViews(Object? v) {
+    final num n = v is num ? v : (num.tryParse('${v ?? ''}') ?? 0);
+    String ringkas(double x) =>
+        x.toStringAsFixed(1).replaceAll('.', ',');
+    if (n >= 1000000) return '${ringkas(n / 1000000)} jt';
+    if (n >= 1000) return '${ringkas(n / 1000)} rb';
+    return '${n.toInt()}';
+  }
+
+  void _bukaFeedNative(Map<String, dynamic> v) {
+    final id = (v['id'] ?? '').toString();
+    if (id.isEmpty) return;
+    setState(() => _feedKosongMentok = false);
+    _tandaiMuatBaru();
+    final www = _url.contains('www.youtube.com') || _sudahDesktop;
+    _ctrl.loadRequest(Uri.parse(
+        www
+            ? 'https://www.youtube.com/watch?v=$id'
+            : 'https://m.youtube.com/watch?v=$id',
+    ));
+  }
+
+  /// Panel penyelamat: daftar video asli dari server. Muncul
+  /// hanya setelah semua penyelamatan WebView habis dan tetap
+  /// kosong, menutup halaman kosong di belakangnya.
+  Widget _panelFeedNative() {
+    return Positioned.fill(
+      child: Container(
+        color: const Color(0xE60A0A12),
+        child: SafeArea(
+          child: Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 8, 2),
+              child: Row(children: [
+                const Icon(Icons.local_fire_department_rounded,
+                    color: _rose, size: 22),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text('Sedang Trending',
+                      style: _gaya(16, FontWeight.w700)),
+                ),
+                IconButton(
+                  tooltip: 'Segarkan daftar',
+                  onPressed: () {
+                    _feedNativeCoba = false;
+                    _muatFeedNative();
+                  },
+                  icon: const Icon(Icons.refresh_rounded,
+                      color: Colors.white70),
+                ),
+                IconButton(
+                  tooltip: 'Masuk YouTube',
+                  onPressed: () {
+                    setState(() => _feedKosongMentok = false);
+                    _tandaiMuatBaru();
+                    _ctrl.loadRequest(Uri.parse(
+                        'https://www.youtube.com/account'));
+                  },
+                  icon: const Icon(Icons.login_rounded,
+                      color: Colors.white70),
+                ),
+                IconButton(
+                  tooltip: 'Tutup',
+                  onPressed: () =>
+                      setState(() => _feedKosongMentok = false),
+                  icon: const Icon(Icons.close_rounded,
+                      color: Colors.white70),
+                ),
+              ]),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Beranda YouTube kosong untuk pengguna baru yang belum masuk. Pilih video di bawah ini:',
+                  style: _gaya(12, FontWeight.w400, _variant),
+                ),
+              ),
+            ),
+            Expanded(
+              child: _feedNativeMuat && _feedNative.isEmpty
+                  ? const Center(child: _LoaderNadi(ukuran: 48))
+                  : _feedNative.isEmpty
+                      ? Center(
+                          child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.cloud_off_rounded,
+                                    color: Colors.white70, size: 30),
+                                const SizedBox(height: 10),
+                                Text('Daftar video belum tersedia',
+                                    style: _gaya(14, FontWeight.w600)),
+                                const SizedBox(height: 4),
+                                Text(
+                                    'Server feed sedang tidak bisa dihubungi.',
+                                    style:
+                                        _gaya(12, FontWeight.w400, _variant)),
+                                const SizedBox(height: 12),
+                                FilledButton(
+                                  onPressed: () {
+                                    _feedNativeCoba = false;
+                                    _muatFeedNative();
+                                  },
+                                  child: const Text('Coba Lagi'),
+                                ),
+                                TextButton(
+                                  onPressed: () {
+                                    setState(
+                                        () => _feedKosongMentok = false);
+                                    _tandaiMuatBaru();
+                                    _ctrl.reload();
+                                  },
+                                  child: const Text('Muat ulang halaman'),
+                                ),
+                              ]),
+                        )
+                      : ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+                          itemCount: _feedNative.length,
+                          itemBuilder: (_, i) {
+                            final v = _feedNative[i];
+                            final judul =
+                                (v['title'] ?? 'Tanpa judul').toString();
+                            final channel =
+                                (v['channel'] ?? '').toString();
+                            final views =
+                                num.tryParse('${v['views'] ?? 0}') ?? 0;
+                            final durasi =
+                                (v['durasi'] ?? '').toString();
+                            final sub = [
+                              if (channel.isNotEmpty) channel,
+                              if (views > 0)
+                                '${_formatViews(views)} ditonton',
+                              if (durasi.isNotEmpty) durasi,
+                            ].join(' \u2022 ');
+                            return Container(
+                              margin:
+                                  const EdgeInsets.only(bottom: 12),
+                              decoration: BoxDecoration(
+                                color: Colors.white
+                                    .withValues(alpha: 0.05),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                    color: Colors.white
+                                        .withValues(alpha: 0.08)),
+                              ),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: () => _bukaFeedNative(v),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(8),
+                                  child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        ClipRRect(
+                                          borderRadius:
+                                              BorderRadius.circular(8),
+                                          child: SizedBox(
+                                            width: 120,
+                                            height: 68,
+                                            child: Image.network(
+                                              (v['thumb'] ?? '').toString(),
+                                              fit: BoxFit.cover,
+                                              errorBuilder: (_, __, ___) =>
+                                                  Container(
+                                                color: Colors.white10,
+                                                child: const Icon(
+                                                    Icons.play_arrow_rounded,
+                                                    color: Colors.white70),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(judul,
+                                                    maxLines: 2,
+                                                    overflow: TextOverflow
+                                                        .ellipsis,
+                                                    style: _gaya(13,
+                                                        FontWeight.w600)),
+                                                const SizedBox(height: 4),
+                                                Text(sub,
+                                                    maxLines: 1,
+                                                    overflow: TextOverflow
+                                                        .ellipsis,
+                                                    style: _gaya(
+                                                        11,
+                                                        FontWeight.w400,
+                                                        _variant)),
+                                              ]),
+                                        ),
+                                      ]),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
   Future<void> _cekKontenSekali() async {
     if (!mounted) return;
     var selesai = false;
@@ -3843,14 +4103,13 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
           !_sudahTrending &&
           ((Uri.tryParse(_url)?.path ?? '').isEmpty ||
               (Uri.tryParse(_url)?.path ?? '') == '/')) {
-        // Muat ulang pun tetap kosong: buka Trending sekali agar
-        // video tetap muncul (beranda signed-out kadang memang
-        // placeholder kosong).
+        // Muat ulang pun tetap kosong. Halaman Trending sudah
+        // dihapus YouTube (2025) dan berujung ke beranda kosong
+        // yang sama, jadi langsung tampilkan panel feed native
+        // berisi daftar video asli dari server.
         _sudahTrending = true;
-        _tandaiMuatBaru();
-        _sudahTrending = true;
-        _ctrl.loadRequest(
-            Uri.parse('https://www.youtube.com/feed/trending'));
+        setState(() => _feedKosongMentok = true);
+        _muatFeedNative();
         return;
       }
       if (_p.id == 'youtube' &&
@@ -3865,6 +4124,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
         // Semua penyelamatan otomatis habis dan masih kosong:
         // tampilkan jalan keluar yang bisa diketuk pengguna.
         setState(() => _feedKosongMentok = true);
+        _muatFeedNative();
       }
       if (selesai &&
           (_url.contains('www.youtube.com') || items > 0)) {
@@ -4158,75 +4418,17 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
                       child: ClipRect(
                         child: BackdropFilter(
                           filter:
-                              ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                              ImageFilter.blur(sigmaX: 10, sigmaY: 10),
                           child: Container(
                               color:
-                                  Colors.black.withValues(alpha: 0.10)),
+                                  Colors.white.withValues(alpha: 0.05)),
                         ),
                       ),
                     ),
                     const Center(child: _LoaderNadi(ukuran: 40)),
                   ]),
                 ),
-              if (_feedKosongMentok && !_gagalMuat)
-                Center(
-                  child: Container(
-                    margin: const EdgeInsets.all(20),
-                    padding: const EdgeInsets.all(18),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.82),
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.14)),
-                    ),
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      const Icon(Icons.play_circle_outline_rounded,
-                          color: Colors.white70, size: 34),
-                      const SizedBox(height: 10),
-                      const Text(
-                        'Video belum muncul',
-                        style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700),
-                      ),
-                      const SizedBox(height: 6),
-                      const Text(
-                        'YouTube mengosongkan beranda untuk pengguna baru yang belum masuk. Coba Trending, atau masuk akun YouTube sekali di halaman ini.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: Colors.white70, fontSize: 13),
-                      ),
-                      const SizedBox(height: 14),
-                      FilledButton(
-                        onPressed: () {
-                          setState(() => _feedKosongMentok = false);
-                          _tandaiMuatBaru();
-                          _ctrl.loadRequest(Uri.parse(
-                              'https://www.youtube.com/feed/trending'));
-                        },
-                        child: const Text('Lihat Trending'),
-                      ),
-                      const SizedBox(height: 4),
-                      TextButton(
-                        onPressed: () {
-                          setState(() => _feedKosongMentok = false);
-                          _tandaiMuatBaru();
-                          _ctrl.loadRequest(
-                              Uri.parse('https://www.youtube.com/account'));
-                        },
-                        child: const Text('Masuk YouTube'),
-                      ),
-                      TextButton(
-                        onPressed: () {
-                          setState(() => _feedKosongMentok = false);
-                          _tandaiMuatBaru();
-                          _ctrl.reload();
-                        },
-                        child: const Text('Muat ulang'),
-                      ),
-                    ]),
-                  ),
-                ),
+              if (_feedKosongMentok && !_gagalMuat) _panelFeedNative(),
               if (_gagalMuat)
                 Center(
                   child: Container(
@@ -4418,6 +4620,8 @@ class _RuangNontonState extends State<RuangNontonPage>
   String _serverToken = '';
   String get _serverTokenAktif =>
       _serverToken.isNotEmpty ? _serverToken : _serverTokenBawaan;
+  String get _serverUrlAktif =>
+      _serverUrl.isNotEmpty ? _serverUrl : _serverUrlBawaan;
   double _streamMulaiTertunda = 0;
   int _streamGenerasi = 0;
   Player? _streamPlayer;
@@ -5449,7 +5653,7 @@ class _RuangNontonState extends State<RuangNontonPage>
     final client = HttpClient();
     client.connectionTimeout = const Duration(seconds: 20);
     try {
-      final base = _serverUrl.replaceAll(RegExp(r'/+$'), '');
+      final base = _serverUrlAktif.replaceAll(RegExp(r'/+$'), '');
       var q = '?videoId=$videoId';
       if (tinggi != null && tinggi > 0) q += '&height=$tinggi';
       final uri = Uri.parse('$base/api/resolve$q');
@@ -7057,7 +7261,7 @@ class _RuangNontonState extends State<RuangNontonPage>
           ),
           const SizedBox(height: 12),
           Text(
-              'Kosongkan URL = mati (extractor langsung dari HP). Token harus sama dengan ELL_TOKEN di server.',
+              'Kosongkan URL = pakai server bawaan Ell & Ubill. Token harus sama dengan ELL_TOKEN di server.',
               style: _gaya(12, FontWeight.w400, _variant)),
         ]),
         actions: [

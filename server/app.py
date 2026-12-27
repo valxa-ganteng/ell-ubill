@@ -155,6 +155,102 @@ def resolve(video_id, height=None):
     return info, video, audio, muxed, heights
 
 
+# ------------------------------------------------------------------ feed
+# Daftar video untuk layar penyelamat jelajah: beranda YouTube
+# signed-out memang kosong dan halaman Trending sudah dihapus
+# YouTube (2025), jadi daftar diambil dari pencarian yt-dlp
+# (selalu ada hasilnya) lalu diselang-seling antar kueri.
+_feed_cache = {}
+
+
+def _fmt_durasi(det):
+    try:
+        d = int(det or 0)
+    except Exception:
+        return ""
+    if d <= 0:
+        return ""
+    jam, sisa = divmod(d, 3600)
+    menit, detik = divmod(sisa, 60)
+    if jam:
+        return f"{jam}:{menit:02d}:{detik:02d}"
+    return f"{menit}:{detik:02d}"
+
+
+def fetch_feed(q=None):
+    kunci = (q or "").strip().lower()
+    now = time.time()
+    with _cache_lock:
+        ent = _feed_cache.get(kunci)
+        if ent and ent[0] > now:
+            return ent[1]
+    from yt_dlp import YoutubeDL
+
+    if kunci:
+        sumber = [f"ytsearch9:{q.strip()}"]
+    else:
+        sumber = [
+            "ytsearch8:musik viral terbaru",
+            "ytsearch8:dj viral terbaru",
+            "ytsearch8:video viral hari ini",
+        ]
+    per = []
+    for src in sumber:
+        opts = {
+            "quiet": True,
+            "no_warnings": True,
+            "skip_download": True,
+            "extract_flat": True,
+            "noplaylist": True,
+            "playlistend": 8,
+            "socket_timeout": 15,
+        }
+        try:
+            with YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(src, download=False)
+        except Exception:
+            continue
+        rows = []
+        for e in (info or {}).get("entries") or []:
+            if not e:
+                continue
+            vid = e.get("id") or ""
+            if not VIDEO_ID_RE.match(vid):
+                continue
+            rows.append({
+                "id": vid,
+                "title": e.get("title") or "Tanpa judul",
+                "channel": e.get("channel") or e.get("uploader") or "",
+                "views": e.get("view_count") or 0,
+                "durasi": _fmt_durasi(e.get("duration")),
+                "thumb": f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg",
+            })
+        per.append(rows)
+    out = []
+    seen = set()
+    idx = 0
+    while len(out) < 18:
+        tambah = False
+        for rows in per:
+            if idx < len(rows):
+                tambah = True
+                r = rows[idx]
+                if r["id"] not in seen:
+                    seen.add(r["id"])
+                    out.append(r)
+                if len(out) >= 18:
+                    break
+        if not tambah:
+            break
+        idx += 1
+    if out:
+        with _cache_lock:
+            if len(_feed_cache) > 16:
+                _feed_cache.clear()
+            _feed_cache[kunci] = (now + 15 * 60, out)
+    return out
+
+
 # ------------------------------------------------------------------ server
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -231,6 +327,19 @@ class Handler(BaseHTTPRequestHandler):
                 "muxedUrl": f"{base}/media/{make_token(muxed['url'])}/muxed" if muxed else "",
             }
             return self._send_json(200, out)
+
+        if path == "/api/feed":
+            if not self._authorized():
+                return self._send_json(401, {"error": "token salah"})
+            qs = parse_qs(u.query)
+            q = (qs.get("q") or [""])[0][:80].strip()
+            try:
+                videos = fetch_feed(q or None)
+            except Exception as e:  # yt-dlp gagal total
+                return self._send_json(502, {"error": f"feed gagal: {e}"})
+            if not videos:
+                return self._send_json(502, {"error": "feed kosong dari sumber"})
+            return self._send_json(200, {"ok": True, "videos": videos})
 
         if path.startswith("/media/"):
             parts = path.strip("/").split("/")
