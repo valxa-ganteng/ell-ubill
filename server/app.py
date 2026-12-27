@@ -20,6 +20,7 @@ import hmac
 import json
 import os
 import re
+import threading
 import time
 from http.client import HTTPSConnection, HTTPConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -33,6 +34,12 @@ UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
+
+# Cache info yt-dlp per videoId (TTL 20 menit): ganti resolusi dan
+# penonton kedua tidak perlu ekstraksi ulang yang lambat. URL stream
+# asli dari YouTube berlaku beberapa jam, jadi 20 menit aman.
+_cache_info = {}
+_cache_lock = threading.Lock()
 
 
 # ---------------------------------------------------------------- token URL
@@ -118,21 +125,30 @@ def pick_formats(info, height=None):
 
 
 def resolve(video_id, height=None):
-    from yt_dlp import YoutubeDL
-
-    opts = {
-        "quiet": True,
-        "no_warnings": True,
-        "skip_download": True,
-        "noplaylist": True,
-        "socket_timeout": 20,
-    }
-    with YoutubeDL(opts) as ydl:
-        info = ydl.extract_info(
-            f"https://www.youtube.com/watch?v={video_id}", download=False
-        )
+    now = time.time()
+    with _cache_lock:
+        ent = _cache_info.get(video_id)
+        info = ent[1] if ent and ent[0] > now else None
     if info is None:
-        raise RuntimeError("yt-dlp tidak mengembalikan info")
+        from yt_dlp import YoutubeDL
+
+        opts = {
+            "quiet": True,
+            "no_warnings": True,
+            "skip_download": True,
+            "noplaylist": True,
+            "socket_timeout": 20,
+        }
+        with YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(
+                f"https://www.youtube.com/watch?v={video_id}", download=False
+            )
+        if info is None:
+            raise RuntimeError("yt-dlp tidak mengembalikan info")
+        with _cache_lock:
+            if len(_cache_info) > 64:
+                _cache_info.clear()
+            _cache_info[video_id] = (now + 20 * 60, info)
     video, audio, muxed, heights = pick_formats(info, height)
     return info, video, audio, muxed, heights
 

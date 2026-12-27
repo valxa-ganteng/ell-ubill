@@ -8,7 +8,30 @@ Aplikasi akan memakai server ini **hanya bila** URL server diisi di aplikasi:
 **Pengaturan → Server stream → URL server + Token → Simpan**.
 Bila URL dikosongkan, aplikasi kembali ke extractor langsung dari HP.
 
-## Deploy di Koyeb (gratis, tanpa kartu — cara utama)
+## Deploy di Railway (yang dipakai sekarang — gratis tanpa kartu)
+
+Terbukti jalan sejak 2026-12-27: `https://ell-ubill-production.up.railway.app`
+
+1. Buka https://railway.com → **Login** → **Continue with GitHub**
+   (akun pemilik repo). Pasang aplikasi GitHub Railway untuk repo ell-ubill.
+2. **+ Baru** → **GitHub Repository** → repo `valxa-ganteng/ell-ubill`,
+   branch `arena/0b9e9823-ell-ubill` (**jangan `main`** — kode servernya
+   ada di branch ini). Railway memakai `Dockerfile` root repo otomatis.
+3. Token: di service → tab **Variabel** → **Baru**:
+   Key `ELL_TOKEN`, Value `ellubill-stream`
+   (bisa juga lewat Variabel Bersama di Pengaturan Proyek).
+4. Service → **Pengaturan** → **Jaringan** → **Hasilkan Domain**
+   (port 8000). Alamatnya `https://ell-ubill-production.up.railway.app`.
+5. Di aplikasi: Pengaturan → Server stream → URL di atas + token
+   `ellubill-stream` → Simpan. Strip harus tertulis
+   **"Mode: Stream via server"**.
+
+Catatan paket gratis Railway: $0 dengan jatah $5 pemakaian/bulan,
+server tidur saat idle 5–10 menit (bangun ±30–60 detik saat dipakai),
+trial awal 30 hari lalu lanjut paket gratis itu. Bila jatah habis,
+server berhenti sampai siklus bulan berikutnya.
+
+## Deploy di Koyeb (gratis, tanpa kartu — alternatif)
 
 Koyeb punya instance gratis kecil (512 MB RAM) dan biasanya tidak meminta
 kartu. Repo ini sudah disiapkan: ada `Dockerfile` di root repo yang

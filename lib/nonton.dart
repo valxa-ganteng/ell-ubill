@@ -3248,6 +3248,8 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
   String _sudahAutoId = '';
   bool _sedangPindah = false;
   Timer? _muatTimer;
+  bool _sedangMuat = true;
+  DateTime? _muatMulai;
 
   _Platform get _p => widget.platform;
 
@@ -3261,7 +3263,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
       onPermissionRequest: (r) => r.grant(),
     )
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(Colors.transparent)
+      ..setBackgroundColor(Colors.black)
       ..setUserAgent(_uaUntukPlatform(_p.id))
       ..setNavigationDelegate(NavigationDelegate(
         // Blokir intent://, market://, nflx:// dkk: tidak pernah ada
@@ -3280,13 +3282,19 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
         onPageStarted: (u) {
           _url = u;
           _urlWebDariJelajah = u;
-          _mulaiTimerMuat();
+          // PENTING: jangan reset timer/persentase di sini. YouTube
+          // (SPA) memicu onPageStarted berulang kali (redirect dan
+          // navigasi pushState); reset di sini membuat loader
+          // "Memuat..." muter selamanya dan tenggat 15 detik tidak
+          // pernah tercapai. Jangkar waktu hanya dipasang saat
+          // loadRequest baru dimulai (_tandaiMuatBaru). Di sini kita
+          // hanya memulai muatan baru bila sebelumnya sudah selesai
+          // (mis. tautan diketuk di dalam halaman).
+          if (!_sedangMuat) _tandaiMuatBaru();
           if (_p.id == 'youtube') _ctrl.runJavaScript(_jsTemaYoutube);
           if (_p.id == 'web') _alamatCtrl.text = u;
           if (mounted) {
             setState(() {
-              _muat = 10;
-              _gagalMuat = false;
               _adaKonten = _miripHalamanKonten(u, _p);
             });
           }
@@ -3296,7 +3304,13 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
           _url = u;
           _urlWebDariJelajah = u;
           _muatTimer?.cancel();
-          if (mounted) setState(() => _muat = 100);
+          _sedangMuat = false;
+          if (mounted) {
+            setState(() {
+              _muat = 100;
+              _gagalMuat = false;
+            });
+          }
           if (!(_p.id == 'netflix' && u.contains('/login'))) await _ctrl.runJavaScript(_jsSinkron);
           if (_p.id == 'youtube') await _ctrl.runJavaScript(_jsTemaYoutube);
           if (_p.id == 'youtube') await _ctrl.runJavaScript(_jsSembunyiIklanFeed);
@@ -3358,8 +3372,8 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
       }
     } catch (_) {}
     _url = _p.urlAwal;
+    _tandaiMuatBaru();
     _ctrl.loadRequest(Uri.parse(_p.urlAwal));
-    _mulaiTimerMuat();
   }
 
   @override
@@ -3375,17 +3389,57 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
     super.dispose();
   }
 
-  /// Batas waktu muat jelajah: bila halaman belum selesai dalam
-  /// 15 detik, tampilkan kartu error dengan tombol Coba lagi,
-  /// bukan layar hitam tanpa keterangan.
-  void _mulaiTimerMuat() {
+  /// Batas waktu muat jelajah: 15 detik sejak loadRequest terakhir
+  /// yang dimulai kita sendiri (bukan sejak onPageStarted terakhir,
+  /// yang selalu mundur karena SPA). Saat tenggat lewat, periksa
+  /// dulu isi halaman lewat JS: dokumen lengkap berarti selesai
+  /// (hindari kartu error palsu pada navigasi SPA yang tidak
+  /// memicu onPageFinished).
+  void _tandaiMuatBaru() {
+    _sedangMuat = true;
+    _gagalMuat = false;
+    _muatMulai = DateTime.now();
+    _jadwalkanBatasMuat();
+  }
+
+  void _jadwalkanBatasMuat() {
     _muatTimer?.cancel();
-    _muatTimer = Timer(const Duration(seconds: 15), () {
-      if (mounted && _muat < 100) {
-        setState(() => _gagalMuat = true);
+    final mulai = _muatMulai;
+    if (mulai == null) return;
+    var sisa = 15 - DateTime.now().difference(mulai).inSeconds;
+    if (sisa < 0) sisa = 0;
+    _muatTimer = Timer(Duration(seconds: sisa), _batasMuatLewat);
+  }
+
+  Future<void> _batasMuatLewat() async {
+    if (!mounted || !_sedangMuat) return;
+    var selesai = _muat >= 100;
+    if (!selesai) {
+      try {
+        final r = await _ctrl
+            .runJavaScriptReturningResult(
+                "document.readyState + ':' + (document.body ? document.body.children.length : 0)")
+            .timeout(const Duration(seconds: 3));
+        final t = r.toString();
+        selesai = t.startsWith('complete:') &&
+            (int.tryParse(t.split(':').last) ?? 0) > 3;
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    _sedangMuat = false;
+    setState(() {
+      if (selesai) {
+        _muat = 100;
+        _gagalMuat = false;
+      } else {
+        _gagalMuat = true;
       }
     });
   }
+
+  /// Kompatibilitas: jadwalkan ulang tenggat dari jangkar pertama
+  /// (tidak pernah menggeser deadline awal muatan ini).
+  void _mulaiTimerMuat() => _jadwalkanBatasMuat();
 
   void _keAlamat(String teks) {
     var t = teks.trim();
@@ -3397,6 +3451,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
         t = 'https://www.google.com/search?q=${Uri.encodeComponent(t)}';
       }
     }
+    _tandaiMuatBaru();
     _ctrl.loadRequest(Uri.parse(t));
   }
 
@@ -3596,12 +3651,12 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
                     ),
                   ),
                 ),
-              if (_muat < 100 && !_gagalMuat)
+              if (_sedangMuat && !_gagalMuat)
                 Center(
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
                     const _LoaderNadi(ukuran: 64),
                     const SizedBox(height: 12),
-                    Text('Memuat ${_p.nama}…',
+                    Text('Memuat ${_p.nama}… $_muat%',
                         style: _gaya(13, FontWeight.w500, _variant)),
                   ]),
                 ),
@@ -3631,9 +3686,9 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
                           onPressed: () {
                             setState(() {
                               _gagalMuat = false;
-                              _muat = 10;
+                              _muat = 0;
                             });
-                            _mulaiTimerMuat();
+                            _tandaiMuatBaru();
                             _ctrl.reload();
                           },
                           child: const Text('Coba lagi'),
@@ -4813,20 +4868,20 @@ class _RuangNontonState extends State<RuangNontonPage>
   Future<bool> _muatYtDariServer(String videoId, double mulai, int generasi,
       {int? tinggi}) async {
     final client = HttpClient();
-    client.connectionTimeout = const Duration(seconds: 15);
+    client.connectionTimeout = const Duration(seconds: 20);
     try {
       final base = _serverUrl.replaceAll(RegExp(r'/+$'), '');
       var q = '?videoId=$videoId';
       if (tinggi != null && tinggi > 0) q += '&height=$tinggi';
       final uri = Uri.parse('$base/api/resolve$q');
       final req =
-          await client.getUrl(uri).timeout(const Duration(seconds: 20));
+          await client.getUrl(uri).timeout(const Duration(seconds: 60));
       req.headers.set('X-Ell-Token', _serverTokenAktif);
       final resp =
-          await req.close().timeout(const Duration(seconds: 30));
+          await req.close().timeout(const Duration(seconds: 90));
       final body =
           await resp.transform(utf8.decoder).join().timeout(
-                const Duration(seconds: 30),
+                const Duration(seconds: 90),
               );
       if (resp.statusCode != 200) {
         _streamErrorTerakhir = _potongError('server ${resp.statusCode}: $body');
@@ -5234,8 +5289,13 @@ class _RuangNontonState extends State<RuangNontonPage>
     _streamMencoba = true;
     _streamMulaiTertunda = pos;
     if (mounted) setState(() {});
-    final ok =
-        await _muatYtDariServer(_videoIdYt, pos, gen, tinggi: target);
+    var ok = await _muatYtDariServer(_videoIdYt, pos, gen, tinggi: target);
+    if (!ok && mounted && gen == _streamGenerasi) {
+      // Percobaan pertama bisa gagal karena server baru bangun dari
+      // tidur (menghabiskan waktu tunggu). Coba sekali lagi — kini
+      // servernya sudah hangat — sebelum menyerah ke jalur lain.
+      ok = await _muatYtDariServer(_videoIdYt, pos, gen, tinggi: target);
+    }
     if (!ok && mounted && gen == _streamGenerasi) {
       _muatYtJalur(_videoIdYt, pos);
     }
