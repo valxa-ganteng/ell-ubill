@@ -25,6 +25,9 @@ import 'package:youtube_explode_dart/youtube_explode_dart.dart' hide Video;
 
 const _uaStreamYt =
     'com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip';
+
+/// Token bawaan server stream (harus sama dengan ELL_TOKEN di server).
+const _serverTokenBawaan = 'ellubill-stream';
 const _surface = Color(0xFF0A0A0A);
 const _surfaceDim = Color(0xFF121212);
 const _containerLow = Color(0xFF141229);
@@ -3787,6 +3790,11 @@ class _RuangNontonState extends State<RuangNontonPage>
   String _streamErrorTerakhir = '';
   String _streamMuxedUrl = '';
   bool _streamCobaMuxed = false;
+  bool _streamViaServer = false;
+  String _serverUrl = '';
+  String _serverToken = '';
+  String get _serverTokenAktif =>
+      _serverToken.isNotEmpty ? _serverToken : _serverTokenBawaan;
   double _streamMulaiTertunda = 0;
   int _streamGenerasi = 0;
   Player? _streamPlayer;
@@ -3946,6 +3954,8 @@ class _RuangNontonState extends State<RuangNontonPage>
 
   Future<void> _muat() async {
     final prefs = await SharedPreferences.getInstance();
+    _serverUrl = (prefs.getString('ntn_serverUrl') ?? '').trim();
+    _serverToken = (prefs.getString('ntn_serverToken') ?? '').trim();
     final pasangan = await _muatPasangan();
     List<Map<String, dynamic>> daftarPesan = [];
     try {
@@ -4796,6 +4806,117 @@ class _RuangNontonState extends State<RuangNontonPage>
     _muatYtStream(videoId, mulai);
   }
 
+  /// Muat YouTube lewat server penyalur (pola Rave): server mengambil
+  /// stream di sisinya lalu menyalurkannya ke HP lewat URL proxy
+  /// bertanda tangan. Sukses -> true (pemutar siap); gagal -> false
+  /// dan pemanggil lanjut ke extractor langsung.
+  Future<bool> _muatYtDariServer(String videoId, double mulai, int generasi,
+      {int? tinggi}) async {
+    final client = HttpClient();
+    client.connectionTimeout = const Duration(seconds: 15);
+    try {
+      final base = _serverUrl.replaceAll(RegExp(r'/+$'), '');
+      var q = '?videoId=$videoId';
+      if (tinggi != null && tinggi > 0) q += '&height=$tinggi';
+      final uri = Uri.parse('$base/api/resolve$q');
+      final req =
+          await client.getUrl(uri).timeout(const Duration(seconds: 20));
+      req.headers.set('X-Ell-Token', _serverTokenAktif);
+      final resp =
+          await req.close().timeout(const Duration(seconds: 30));
+      final body =
+          await resp.transform(utf8.decoder).join().timeout(
+                const Duration(seconds: 30),
+              );
+      if (resp.statusCode != 200) {
+        _streamErrorTerakhir = _potongError('server ${resp.statusCode}: $body');
+        return false;
+      }
+      final j = Map<String, dynamic>.from(jsonDecode(body) as Map);
+      final vUrl = (j['videoUrl'] ?? '').toString();
+      final aUrl = (j['audioUrl'] ?? '').toString();
+      final mUrl = (j['muxedUrl'] ?? '').toString();
+      if (vUrl.isEmpty && mUrl.isEmpty) {
+        _streamErrorTerakhir = 'server: tidak ada URL stream';
+        return false;
+      }
+      final title = (j['title'] ?? '').toString();
+      if (title.isNotEmpty &&
+          mounted &&
+          generasi == _streamGenerasi &&
+          _videoIdYt == videoId) {
+        _perbaruiJudulDariHalaman(title);
+      }
+      final dur = (j['duration'] as num?)?.toDouble() ?? 0;
+      if (dur > 0) _ytDur = dur;
+      final hs = <int>[];
+      final ql = j['qualities'];
+      if (ql is List) {
+        for (final e in ql) {
+          if (e is num) hs.add(e.toInt());
+        }
+      }
+      var tertinggi = 0;
+      for (final h in hs) {
+        if (h > tertinggi) tertinggi = h;
+      }
+      final hPick = (j['height'] as num?)?.toInt() ?? 0;
+      final kunciSet = <String>{};
+      for (final h in hs) {
+        kunciSet.add(_kunciKualitasDariTinggi(h));
+      }
+      _ytKualitasTersedia =
+          _daftarKualitasYt.where((k) => kunciSet.contains(k)).toList();
+      try {
+        MediaKit.ensureInitialized();
+      } catch (_) {}
+      _musnahkanStream();
+      final player = Player();
+      final vc = VideoController(player);
+      _streamPlayer = player;
+      _streamVideoCtrl = vc;
+      _ytModeStream = true;
+      _streamViaServer = true;
+      _streamPernahMain = false;
+      _streamCobaMuxed = false;
+      _streamAudioUrl = aUrl;
+      _streamMuxedUrl = mUrl;
+      _ytKualitasAktif = hPick > 0
+          ? _kunciKualitasDariTinggi(hPick)
+          : (tertinggi > 0 ? _kunciKualitasDariTinggi(tertinggi) : '');
+      _ytKualitasDipilih = _ytKualitasAktif;
+      _ytIklan = false;
+      _ytSiap = false;
+      _ytBuffer = true;
+      _streamMulaiTertunda = mulai;
+      _pasangListenerStream(player);
+      if (mounted) setState(() {});
+      final pakaiMuxed = vUrl.isEmpty;
+      await player.open(Media(pakaiMuxed ? mUrl : vUrl), play: true);
+      if (generasi != _streamGenerasi) return true;
+      if (!pakaiMuxed && aUrl.isNotEmpty) {
+        await player.setAudioTrack(AudioTrack.uri(aUrl));
+      }
+      await player.setRate(_ytRate > 0 ? _ytRate : 1.0);
+      await player.setVolume(volume.clamp(0.0, 100.0));
+      if (mulai > 0) {
+        await player.seek(Duration(milliseconds: (mulai * 1000).round()));
+      }
+      if (_pemutarTersembunyi) await player.pause();
+      _streamMencoba = false;
+      _kirimStatusYt(paksa: true);
+      return true;
+    } catch (e) {
+      _streamErrorTerakhir = _potongError('server: $e');
+      _ytModeStream = false;
+      _streamViaServer = false;
+      _musnahkanStream();
+      return false;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   /// Muat YouTube lewat stream langsung: manifest dari extractor,
   /// lalu video adaptive + audio terpisah disatukan player sendiri
   /// (media_kit/mpv). Laporan sinkron memakai variabel yang sama
@@ -4810,9 +4931,26 @@ class _RuangNontonState extends State<RuangNontonPage>
     _streamErrorTerakhir = '';
     _streamMuxedUrl = '';
     _streamCobaMuxed = false;
+    _streamViaServer = false;
     _streamMulaiTertunda = mulai;
     _musnahkanStream();
     if (mounted) setState(() {});
+    try {
+      final p0 = await SharedPreferences.getInstance();
+      _serverUrl = (p0.getString('ntn_serverUrl') ?? '').trim();
+      _serverToken = (p0.getString('ntn_serverToken') ?? '').trim();
+    } catch (_) {}
+    if (!mounted || generasi != _streamGenerasi || _videoIdYt != videoId) {
+      return;
+    }
+    if (_serverUrl.isNotEmpty) {
+      final okServer = await _muatYtDariServer(videoId, mulai, generasi);
+      if (okServer) return;
+      if (!mounted || generasi != _streamGenerasi || _videoIdYt != videoId) {
+        return;
+      }
+      // Server gagal: lanjut ke extractor langsung di bawah.
+    }
     final yt = YoutubeExplode();
     try {
       StreamManifest manifest;
@@ -5082,9 +5220,34 @@ class _RuangNontonState extends State<RuangNontonPage>
     } catch (_) {}
   }
 
+  /// Ganti kualitas mode server: minta ulang ke server dengan tinggi
+  /// pilihan, pertahankan posisi seperti jalur langsung.
+  Future<void> _gantiKualitasViaServer(int kode) async {
+    if (kode > _daftarKualitasYt.length) return;
+    final target = kode <= 0
+        ? 0
+        : _tinggiDariKunciKualitas(_daftarKualitasYt[kode - 1]);
+    final gen = ++_streamGenerasi;
+    final pos = _ytPos;
+    _musnahkanStream();
+    _ytModeStream = false;
+    _streamMencoba = true;
+    _streamMulaiTertunda = pos;
+    if (mounted) setState(() {});
+    final ok =
+        await _muatYtDariServer(_videoIdYt, pos, gen, tinggi: target);
+    if (!ok && mounted && gen == _streamGenerasi) {
+      _muatYtJalur(_videoIdYt, pos);
+    }
+  }
+
   /// Ganti kualitas stream: muat ulang sumber video-only pilihan
   /// sheet pada posisi/kecepatan/status putar yang sama.
   Future<void> _pilihKualitasStream(int kode) async {
+    if (_streamViaServer) {
+      _gantiKualitasViaServer(kode);
+      return;
+    }
     final p = _streamPlayer;
     if (p == null || _streamVideoOnly.isEmpty) return;
     if (kode > _daftarKualitasYt.length) return;
@@ -5466,9 +5629,9 @@ class _RuangNontonState extends State<RuangNontonPage>
   String get _mediaIdPlayer => _modeYt ? _videoIdYt : _videoIdNf;
   String get _labelModePemutarYt {
     if (_ytModeStream) {
-      return _streamCobaMuxed
-          ? 'Stream langsung (muxed)'
-          : 'Stream langsung';
+      final dasar =
+          _streamViaServer ? 'Stream via server' : 'Stream langsung';
+      return _streamCobaMuxed ? '$dasar (muxed)' : dasar;
     }
     if (_ytModeNative) return 'Halaman YouTube asli';
     return 'IFrame resmi';
@@ -6218,6 +6381,78 @@ class _RuangNontonState extends State<RuangNontonPage>
   /// yang membuka halaman anak di sheet yang sama (kecepatan, kualitas,
   /// subtitle, detail). Audio hanya label nonaktif karena API resmi
   /// pemutar tidak bisa mengaturnya.
+  /// Atur server penyalur: URL server + token. URL kosong = mati
+  /// (kembali ke extractor langsung dari HP).
+  Future<void> _dialogServerStream() async {
+    final urlCtrl = TextEditingController(text: _serverUrl);
+    final tokenCtrl = TextEditingController(
+        text: _serverToken.isNotEmpty ? _serverToken : _serverTokenBawaan);
+    final ctx = context;
+    await showDialog<void>(
+      context: ctx,
+      builder: (c) => AlertDialog(
+        backgroundColor: const Color(0xFF12121E),
+        title: Text('Server stream', style: _gaya(16, FontWeight.w700)),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(
+            controller: urlCtrl,
+            style: _gaya(14, FontWeight.w400),
+            decoration: const InputDecoration(
+              labelText: 'URL server',
+              hintText: 'https://web-service-kamu.onrender.com',
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: tokenCtrl,
+            style: _gaya(14, FontWeight.w400),
+            decoration: const InputDecoration(
+              labelText: 'Token',
+              hintText: _serverTokenBawaan,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+              'Kosongkan URL = mati (extractor langsung dari HP). Token harus sama dengan ELL_TOKEN di server.',
+              style: _gaya(12, FontWeight.w400, _variant)),
+        ]),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(c),
+              child: const Text('Batal')),
+          FilledButton(
+            onPressed: () async {
+              var u = urlCtrl.text.trim();
+              while (u.endsWith('/')) {
+                u = u.substring(0, u.length - 1);
+              }
+              if (u.isNotEmpty && !u.startsWith('http')) u = 'https://$u';
+              final t = tokenCtrl.text.trim();
+              try {
+                final prefs = await SharedPreferences.getInstance();
+                await prefs.setString('ntn_serverUrl', u);
+                await prefs.setString('ntn_serverToken', t);
+              } catch (_) {}
+              if (ctx.mounted) {
+                setState(() {
+                  _serverUrl = u;
+                  _serverToken = t;
+                });
+              }
+              if (c.mounted) Navigator.pop(c);
+              if (_modeYt && _videoIdYt.isNotEmpty) {
+                _muatYtJalur(_videoIdYt, _ytPos);
+              }
+            },
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    );
+    urlCtrl.dispose();
+    tokenCtrl.dispose();
+  }
+
   Future<void> _popupSettingTerpadu() async {
     final rateHolder = [_pRate];
     final halamanHolder = ['utama'];
@@ -6450,6 +6685,9 @@ class _RuangNontonState extends State<RuangNontonPage>
                           style: _gaya(12, FontWeight.w400, _amber)),
                     const SizedBox(height: 10),
                   ],
+                  baris(Icons.dns_rounded, 'Server stream',
+                      _serverUrl.isEmpty ? 'Mati' : 'Aktif',
+                      () => _dialogServerStream()),
                   SizedBox(
                     height: 48,
                     child: Row(children: [
