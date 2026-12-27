@@ -2911,18 +2911,68 @@ class _PemilihPlatformState extends State<PemilihPlatformPage> {
           const Positioned.fill(child: _RaveMeshBackground()),
           SafeArea(
             child: Column(children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.42),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.10)),
+                  ),
+                  child: Row(children: [
+                    const Icon(Icons.search,
+                        color: Colors.white70, size: 20),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        style: const TextStyle(color: Colors.white),
+                        cursorColor: Colors.white,
+                        decoration: const InputDecoration(
+                          hintText: 'Cari',
+                          hintStyle: TextStyle(color: Colors.white70),
+                          border: InputBorder.none,
+                          isDense: true,
+                        ),
+                        onChanged: (v) =>
+                            setState(() => cari = v.trim().toLowerCase()),
+                      ),
+                    ),
+                  ]),
+                ),
+              ),
               Expanded(
                 child: Center(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: GridView.count(
-                      crossAxisCount: 2,
-                      shrinkWrap: true,
-                      mainAxisSpacing: 12,
-                      crossAxisSpacing: 12,
-                      childAspectRatio: 2.2,
-                      children: [logoSentuh(pYt), logoSentuh(pNf)],
-                    ),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      GridView.count(
+                        crossAxisCount: 2,
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        mainAxisSpacing: 12,
+                        crossAxisSpacing: 12,
+                        childAspectRatio: 2.2,
+                        children: [
+                          if (cari.isEmpty ||
+                              pYt.nama.toLowerCase().contains(cari))
+                            logoSentuh(pYt),
+                          if (cari.isEmpty ||
+                              pNf.nama.toLowerCase().contains(cari))
+                            logoSentuh(pNf),
+                        ],
+                      ),
+                      if (!cari.isEmpty &&
+                          !pYt.nama.toLowerCase().contains(cari) &&
+                          !pNf.nama.toLowerCase().contains(cari))
+                        const Padding(
+                          padding: EdgeInsets.only(top: 16),
+                          child: Text('Tidak ada platform cocok',
+                              style: TextStyle(color: Colors.white70)),
+                        ),
+                    ]),
                   ),
                 ),
               ),
