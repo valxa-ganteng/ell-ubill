@@ -2383,6 +2383,57 @@ const _jsTemaYoutube = r'''
 })();
 ''';
 
+/// Tema gelap untuk YouTube DESKTOP (www.youtube.com): pakai mode
+/// gelap asli YouTube (atribut `dark` di <html> mengaktifkan variabel
+/// warna bawaannya) ditambah CSS abu gelap #0f0f0f yang konservatif —
+/// tidak menyembunyikan elemen feed apa pun, hanya mewarnai latar
+/// dan teks. Aman untuk feed desktop yang datang dari server.
+const _jsTemaGelapDesktop = r'''
+(function () {
+  function pasangDark() {
+    try {
+      if (!document.documentElement.hasAttribute('dark')) {
+        document.documentElement.setAttribute('dark', '');
+      }
+    } catch (e) {}
+    if (document.getElementById('ell-tema-desktop')) return;
+    var s = document.createElement('style');
+    s.id = 'ell-tema-desktop';
+    s.textContent =
+      'html { color-scheme: dark !important; }' +
+      'html, body, ytd-app, ytd-page-manager, #page-manager {' +
+      'background: #0f0f0f !important;' +
+      'background-color: #0f0f0f !important;' +
+      'color: #f1f1f1 !important; }' +
+      'ytd-masthead, #masthead-container {' +
+      'background-color: #0f0f0f !important;' +
+      'color: #ffffff !important; }' +
+      '#title, #video-title, .title, ytd-rich-grid-media h3,' +
+      'ytd-video-renderer #video-title, .yt-core-attributed-string {' +
+      'color: #ffffff !important; }' +
+      '#metadata, .metadata, ytd-video-meta-block, #byline {' +
+      'color: #aaaaaa !important; }' +
+      'ytd-feed-filter-chip-bar-renderer, #chip-bar {' +
+      'background-color: #0f0f0f !important; }' +
+      '::selection { background: rgba(255, 0, 0, 0.35) !important; }';
+    (document.head || document.documentElement).appendChild(s);
+  }
+  pasangDark();
+  if (!window.__ellTemaDesktopObs) {
+    window.__ellTemaDesktopObs = true;
+    var t = null;
+    var obs = new MutationObserver(function () {
+      if (t) clearTimeout(t);
+      t = setTimeout(pasangDark, 250);
+    });
+    try {
+      obs.observe(document.documentElement,
+          { childList: true, subtree: true });
+    } catch (e) {}
+  }
+})();
+''';
+
 /// Sembunyikan animasi lompatan bawaan halaman YouTube asli (mode
 /// native): lompatan kini digambar overlay aplikasi sendiri
 /// (_LompatAnimasi) jadi tidak tampil ganda.
@@ -3409,6 +3460,8 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
           _izinkanCookiePihakKetiga(_ctrl);
           if (_p.id == 'youtube' && u.contains('m.youtube.com'))
             _ctrl.runJavaScript(_jsTemaYoutube);
+          if (_p.id == 'youtube' && u.contains('www.youtube.com'))
+            _ctrl.runJavaScript(_jsTemaGelapDesktop);
           if (_p.id == 'web') _alamatCtrl.text = u;
           if (mounted) {
             setState(() {
@@ -3431,6 +3484,8 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
           if (!(_p.id == 'netflix' && u.contains('/login'))) await _ctrl.runJavaScript(_jsSinkron);
           if (_p.id == 'youtube' && u.contains('m.youtube.com'))
             await _ctrl.runJavaScript(_jsTemaYoutube);
+          if (_p.id == 'youtube' && u.contains('www.youtube.com'))
+            await _ctrl.runJavaScript(_jsTemaGelapDesktop);
           if (_p.id == 'youtube') await _ctrl.runJavaScript(_jsSembunyiIklanFeed);
           _izinkanCookiePihakKetiga(_ctrl);
           _flushCookie();
@@ -3440,19 +3495,13 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
               setState(() => _judul = t);
             }
           } catch (_) {}
-          try {
-            final r = await _ctrl
-                .runJavaScriptReturningResult(
-                    "document.readyState + ' | ' + document.title + ' | ' + (document.body ? document.body.innerHTML.length : 0) + ' | ' + document.documentElement.lang")
-                .timeout(const Duration(seconds: 3));
-            _diagJs = 'akhir: $r';
-            if (mounted) setState(() {});
-          } catch (_) {}
         },
         onUrlChange: (chg) {
           final u = chg.url ?? '';
           _url = u;
           _urlWebDariJelajah = u;
+          if (_p.id == 'youtube' && u.contains('www.youtube.com'))
+            _ctrl.runJavaScript(_jsTemaGelapDesktop);
           if (_p.id == 'web') _alamatCtrl.text = u;
           if (mounted) {
             setState(() => _adaKonten = _miripHalamanKonten(u, _p));
@@ -3617,7 +3666,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
     var selesai = false;
     try {
       final js = _p.id == 'youtube'
-          ? "(function(){var l=document.querySelectorAll('ytm-rich-item-renderer, ytm-video-with-context-renderer, ytm-item-section-renderer');var n=0;for(var i=0;i<l.length;i++){if(l[i].offsetHeight>0)n++;}return document.readyState+':'+n+':'+l.length+':'+(document.body?document.body.children.length:0);})()"
+          ? "(function(){var l=document.querySelectorAll('ytm-rich-item-renderer, ytm-video-with-context-renderer, ytm-item-section-renderer, ytd-rich-item-renderer, ytd-video-renderer');var n=0;for(var i=0;i<l.length;i++){if(l[i].offsetHeight>0)n++;}return document.readyState+':'+n+':'+l.length+':'+(document.body?document.body.children.length:0);})()"
           : "document.readyState + ':0:0:' + (document.body ? document.body.children.length : 0)";
       final r = await _ctrl
           .runJavaScriptReturningResult(js)
@@ -3629,7 +3678,6 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
       final kids = bag.length > 3 ? (int.tryParse(bag[3]) ?? 0) : 0;
       selesai = items > 0 ||
           (bag.isNotEmpty && bag[0] == 'complete' && kids > 3);
-      if (mounted) setState(() {});
       if (_p.id == 'youtube' &&
           _url.contains('m.youtube.com') &&
           !_sedangMuat &&
@@ -3892,24 +3940,6 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
                     ),
                   ),
                 ),
-              Positioned(
-                left: 8,
-                right: 8,
-                bottom: 8,
-                child: IgnorePointer(
-                  child: Container(
-                    padding: const EdgeInsets.fromLTRB(8, 5, 8, 5),
-                    color: Colors.black.withValues(alpha: 0.72),
-                    child: Text(
-                      'muat $_muat% sedang=$_sedangMuat gagal=$_gagalMuat\njs: $_diagJs\nerr: $_diagErr\nblokir: $_diagBlokir\n$_url',
-                      maxLines: 5,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          color: Colors.amberAccent, fontSize: 10),
-                    ),
-                  ),
-                ),
-              ),
               if (_sedangMuat && !_gagalMuat)
                 Center(
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
