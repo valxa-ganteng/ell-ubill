@@ -3077,7 +3077,7 @@ class _PemilihPlatformState extends State<PemilihPlatformPage> {
           ),
           if (memuat)
             const Positioned.fill(
-              child: Center(child: _LoaderKotak()),
+              child: Center(child: _LoaderNadi()),
             ),
         ]),
       ),
@@ -4019,7 +4019,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
             ),
             Expanded(
               child: _feedNativeMuat && _feedNative.isEmpty
-                  ? const Center(child: _LoaderKotak(ukuran: 36))
+                  ? const Center(child: _LoaderNadi(ukuran: 48))
                   : _feedNative.isEmpty
                       ? Center(
                           child: Column(
@@ -4522,7 +4522,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
                         ),
                       ),
                     ),
-                    const Center(child: _LoaderKotak(ukuran: 36)),
+                    const Center(child: _LoaderNadi(ukuran: 40)),
                   ]),
                 ),
               if (_feedKosongMentok && !_gagalMuat) _panelFeedNative(),
