@@ -2345,8 +2345,8 @@ const _jsTemaYoutube = r'''
       'background-color: #0f0f0f !important; color: #FFFFFF !important; }' +
       'ytm-feed-filter-chip-bar-renderer, .chip-bar-container,' +
       '.chip-bar-renderer, ytm-chip-cloud-renderer, .sticky-player,' +
-      '.mobile-topbar-header-content, ytm-mealbar-promo-renderer,' +
-      'ytm-promoted-sparkles-web-renderer, #header-bar, .smartbanner {' +
+      'ytm-mealbar-promo-renderer,' +
+      'ytm-promoted-sparkles-web-renderer, .smartbanner {' +
       'display: none !important; height: 0 !important;' +
       'opacity: 0 !important; pointer-events: none !important; }' +
       'ytm-pivot-bar-renderer, ytm-mobile-topbar-renderer {' +
