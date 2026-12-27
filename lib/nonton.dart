@@ -3339,6 +3339,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
   String _diagErr = '-';
   String _diagBlokir = '-';
   bool _sudahAutoReload = false;
+  bool _sudahDesktop = false;
 
   _Platform get _p => widget.platform;
 
@@ -3406,7 +3407,8 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
           // (mis. tautan diketuk di dalam halaman).
           if (!_sedangMuat) _tandaiMuatBaru();
           _izinkanCookiePihakKetiga(_ctrl);
-          if (_p.id == 'youtube') _ctrl.runJavaScript(_jsTemaYoutube);
+          if (_p.id == 'youtube' && u.contains('m.youtube.com'))
+            _ctrl.runJavaScript(_jsTemaYoutube);
           if (_p.id == 'web') _alamatCtrl.text = u;
           if (mounted) {
             setState(() {
@@ -3427,7 +3429,8 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
             });
           }
           if (!(_p.id == 'netflix' && u.contains('/login'))) await _ctrl.runJavaScript(_jsSinkron);
-          if (_p.id == 'youtube') await _ctrl.runJavaScript(_jsTemaYoutube);
+          if (_p.id == 'youtube' && u.contains('m.youtube.com'))
+            await _ctrl.runJavaScript(_jsTemaYoutube);
           if (_p.id == 'youtube') await _ctrl.runJavaScript(_jsSembunyiIklanFeed);
           _izinkanCookiePihakKetiga(_ctrl);
           _flushCookie();
@@ -3499,7 +3502,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
     // Muat setelah frame pertama: WebView native sudah tercipta,
     // sehingga cookie pihak ketiga bisa diizinkan SEBELUM halaman
     // dan panggilan API feed-nya mulai berjalan.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       _izinkanCookiePihakKetiga(_ctrl);
       try {
         final plat = _ctrl.platform;
@@ -3507,7 +3510,19 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
           plat.setMediaPlaybackRequiresUserGesture(false);
         }
       } catch (_) {}
-      _ctrl.loadRequest(Uri.parse(_p.urlAwal));
+      var url = _p.urlAwal;
+      if (_p.id == 'youtube') {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          if (prefs.getBool('ntn_ytDesktop') ?? false) {
+            _sudahDesktop = true;
+            await _ctrl.setUserAgent(_uaDesktop);
+            url = 'https://www.youtube.com/';
+            _url = url;
+          }
+        } catch (_) {}
+      }
+      _ctrl.loadRequest(Uri.parse(url));
     });
   }
 
@@ -3616,6 +3631,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
           (bag.isNotEmpty && bag[0] == 'complete' && kids > 3);
       if (mounted) setState(() {});
       if (_p.id == 'youtube' &&
+          _url.contains('m.youtube.com') &&
           !_sedangMuat &&
           items == 0 &&
           bag.isNotEmpty &&
@@ -3627,6 +3643,27 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
         _tandaiMuatBaru();
         _sudahAutoReload = true;
         _ctrl.reload();
+        return;
+      }
+      if (_p.id == 'youtube' &&
+          _url.contains('m.youtube.com') &&
+          !_sedangMuat &&
+          items == 0 &&
+          bag.isNotEmpty &&
+          bag[0] == 'complete' &&
+          _sudahAutoReload &&
+          !_sudahDesktop) {
+        // Muat ulang pun tetap kosong: pindah sendiri ke YouTube
+        // desktop (feed-nya datang langsung dari server) dan ingat
+        // pilihan ini untuk kunjungan berikutnya.
+        _sudahDesktop = true;
+        try {
+          SharedPreferences.getInstance()
+              .then((p) => p.setBool('ntn_ytDesktop', true));
+        } catch (_) {}
+        _tandaiMuatBaru();
+        _ctrl.setUserAgent(_uaDesktop);
+        _ctrl.loadRequest(Uri.parse('https://www.youtube.com/'));
         return;
       }
     } catch (_) {}
