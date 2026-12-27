@@ -2224,7 +2224,6 @@ const _jsSembunyiIklanFeed = r'''
     s.textContent =
       'ytm-ad-slot-renderer, .ad-slot-renderer { display: none !important; }' +
       'ytm-rich-item-renderer:has(ytm-ad-slot-renderer) { display: none !important; }' +
-      'ytm-rich-shelf-renderer:has(ytm-ad-slot-renderer) { display: none !important; }' +
       'ytm-video-with-context-renderer:has(.ad-badge) { display: none !important; }' +
       'ytm-rich-item-renderer:has(.ad-badge) { display: none !important; }' +
       '.ytp-ad-overlay-container, .ytp-ad-text-overlay { display: none !important; }';
@@ -2232,7 +2231,7 @@ const _jsSembunyiIklanFeed = r'''
   }
   function bersih() {
     try {
-      var calon = document.querySelectorAll('ytm-rich-item-renderer, ytm-video-with-context-renderer, ytm-rich-shelf-renderer');
+      var calon = document.querySelectorAll('ytm-rich-item-renderer, ytm-video-with-context-renderer');
       for (var i = 0; i < calon.length; i++) {
         var el = calon[i];
         if (el.querySelector('ytm-ad-slot-renderer, .ad-badge, .ad-slot-renderer')) {
@@ -3245,6 +3244,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
   bool _adaKonten = false;
   String _sudahAutoId = '';
   bool _sedangPindah = false;
+  Timer? _muatTimer;
 
   _Platform get _p => widget.platform;
 
@@ -3258,7 +3258,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
       onPermissionRequest: (r) => r.grant(),
     )
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(Colors.black)
+      ..setBackgroundColor(Colors.transparent)
       ..setUserAgent(_uaUntukPlatform(_p.id))
       ..setNavigationDelegate(NavigationDelegate(
         // Blokir intent://, market://, nflx:// dkk: tidak pernah ada
@@ -3277,6 +3277,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
         onPageStarted: (u) {
           _url = u;
           _urlWebDariJelajah = u;
+          _mulaiTimerMuat();
           if (_p.id == 'youtube') _ctrl.runJavaScript(_jsTemaYoutube);
           if (_p.id == 'web') _alamatCtrl.text = u;
           if (mounted) {
@@ -3291,6 +3292,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
         onPageFinished: (u) async {
           _url = u;
           _urlWebDariJelajah = u;
+          _muatTimer?.cancel();
           if (mounted) setState(() => _muat = 100);
           if (!(_p.id == 'netflix' && u.contains('/login'))) await _ctrl.runJavaScript(_jsSinkron);
           if (_p.id == 'youtube') await _ctrl.runJavaScript(_jsTemaYoutube);
@@ -3354,6 +3356,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
     } catch (_) {}
     _url = _p.urlAwal;
     _ctrl.loadRequest(Uri.parse(_p.urlAwal));
+    _mulaiTimerMuat();
   }
 
   @override
@@ -3364,8 +3367,21 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _muatTimer?.cancel();
     _alamatCtrl.dispose();
     super.dispose();
+  }
+
+  /// Batas waktu muat jelajah: bila halaman belum selesai dalam
+  /// 15 detik, tampilkan kartu error dengan tombol Coba lagi,
+  /// bukan layar hitam tanpa keterangan.
+  void _mulaiTimerMuat() {
+    _muatTimer?.cancel();
+    _muatTimer = Timer(const Duration(seconds: 15), () {
+      if (mounted && _muat < 100) {
+        setState(() => _gagalMuat = true);
+      }
+    });
   }
 
   void _keAlamat(String teks) {
@@ -3577,8 +3593,16 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
                     ),
                   ),
                 ),
-              if (_muat < 100) const Center(child: _LoaderNadi()),
-              if (_gagalMuat && _muat >= 100)
+              if (_muat < 100 && !_gagalMuat)
+                Center(
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    const _LoaderNadi(ukuran: 64),
+                    const SizedBox(height: 12),
+                    Text('Memuat ${_p.nama}…',
+                        style: _gaya(13, FontWeight.w500, _variant)),
+                  ]),
+                ),
+              if (_gagalMuat)
                 Center(
                   child: Container(
                     margin: const EdgeInsets.all(20),
@@ -3601,7 +3625,14 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
                       const SizedBox(height: 14),
                       Row(mainAxisSize: MainAxisSize.min, children: [
                         OutlinedButton(
-                          onPressed: () => _ctrl.reload(),
+                          onPressed: () {
+                            setState(() {
+                              _gagalMuat = false;
+                              _muat = 10;
+                            });
+                            _mulaiTimerMuat();
+                            _ctrl.reload();
+                          },
                           child: const Text('Coba lagi'),
                         ),
                         const SizedBox(width: 10),
