@@ -3335,6 +3335,9 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
   bool _sedangMuat = true;
   DateTime? _muatMulai;
   Timer? _timerCekKonten;
+  String _diagJs = '-';
+  String _diagErr = '-';
+  bool _sudahAutoReload = false;
 
   _Platform get _p => widget.platform;
 
@@ -3360,6 +3363,9 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
           if (mounted) setState(() => _muat = prog);
         },
         onWebResourceError: (e) {
+          _diagErr =
+              '${e.errorCode} ${e.description} main=${e.isForMainFrame}';
+          if (mounted) setState(() {});
           if (e.isForMainFrame == true && mounted) {
             setState(() => _gagalMuat = true);
           }
@@ -3464,6 +3470,12 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
     // dan panggilan API feed-nya mulai berjalan.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _izinkanCookiePihakKetiga(_ctrl);
+      try {
+        final plat = _ctrl.platform;
+        if (plat is AndroidWebViewController) {
+          plat.setMediaPlaybackRequiresUserGesture(false);
+        }
+      } catch (_) {}
       _ctrl.loadRequest(Uri.parse(_p.urlAwal));
     });
   }
@@ -3520,6 +3532,16 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
       } catch (_) {}
     }
     if (!mounted) return;
+    if (!selesai && !_sudahAutoReload) {
+      // Satu kesempatan muat ulang otomatis: halaman yang nyangkut
+      // di skeleton/load-event yang hilang sering sembuh setelah
+      // reload (bundle/Worker yang gagal di percobaan pertama).
+      _sudahAutoReload = true;
+      _tandaiMuatBaru();
+      _sudahAutoReload = true;
+      _ctrl.reload();
+      return;
+    }
     _sedangMuat = false;
     _timerCekKonten?.cancel();
     setState(() {
@@ -3549,13 +3571,19 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
     var selesai = false;
     try {
       final js = _p.id == 'youtube'
-          ? "(function(){var l=document.querySelectorAll('ytm-rich-item-renderer, ytm-video-with-context-renderer, ytm-item-section-renderer');var n=0;for(var i=0;i<l.length;i++){if(l[i].offsetHeight>0)n++;}return n;})()"
-          : "document.readyState === 'complete' && document.body ? document.body.children.length : 0";
+          ? "(function(){var l=document.querySelectorAll('ytm-rich-item-renderer, ytm-video-with-context-renderer, ytm-item-section-renderer');var n=0;for(var i=0;i<l.length;i++){if(l[i].offsetHeight>0)n++;}return document.readyState+':'+n+':'+(document.body?document.body.children.length:0);})()"
+          : "document.readyState + ':0:' + (document.body ? document.body.children.length : 0)";
       final r = await _ctrl
           .runJavaScriptReturningResult(js)
           .timeout(const Duration(seconds: 2));
-      final n = r is num ? r.toInt() : (int.tryParse(r.toString()) ?? 0);
-      selesai = _p.id == 'youtube' ? n > 0 : n > 3;
+      final t = r.toString();
+      _diagJs = t;
+      final bag = t.split(':');
+      final items = bag.length > 1 ? (int.tryParse(bag[1]) ?? 0) : 0;
+      final kids = bag.length > 2 ? (int.tryParse(bag[2]) ?? 0) : 0;
+      selesai = items > 0 ||
+          (bag.isNotEmpty && bag[0] == 'complete' && kids > 3);
+      if (mounted && !selesai) setState(() {});
     } catch (_) {}
     if (!mounted || !selesai || !_sedangMuat) return;
     _sedangMuat = false;
@@ -3781,6 +3809,24 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
                     ),
                   ),
                 ),
+              Positioned(
+                left: 8,
+                right: 8,
+                bottom: 8,
+                child: IgnorePointer(
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(8, 5, 8, 5),
+                    color: Colors.black.withValues(alpha: 0.72),
+                    child: Text(
+                      'muat $_muat% sedang=$_sedangMuat gagal=$_gagalMuat\njs: $_diagJs\nerr: $_diagErr\n$_url',
+                      maxLines: 4,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          color: Colors.amberAccent, fontSize: 10),
+                    ),
+                  ),
+                ),
+              ),
               if (_sedangMuat && !_gagalMuat)
                 Center(
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -3818,6 +3864,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
                               _gagalMuat = false;
                               _muat = 0;
                             });
+                            _sudahAutoReload = false;
                             _tandaiMuatBaru();
                             _ctrl.reload();
                           },
