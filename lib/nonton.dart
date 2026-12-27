@@ -4470,6 +4470,7 @@ class _RuangNontonState extends State<RuangNontonPage>
         return;
       }
       _streamErrorTerakhir = 'embed ditolak -> halaman native';
+      _toastDi(context, 'Embed ditolak, pakai halaman YouTube');
       _ytModeNative = true;
       _sudahSeekAwal = false;
       _seekAwal = _ytPos;
@@ -4909,7 +4910,10 @@ class _RuangNontonState extends State<RuangNontonPage>
         _ytModeStream = false;
         _musnahkanStream();
         _muatYtIframe(videoId, mulai);
-        if (mounted) setState(() {});
+        if (mounted) {
+          _toastDi(context, 'Stream langsung gagal, pakai pemutar web');
+          setState(() {});
+        }
       }
     } finally {
       try {
@@ -6437,6 +6441,15 @@ class _RuangNontonState extends State<RuangNontonPage>
                 children: [
                   Text('Pengaturan', style: _gaya(16, FontWeight.w700)),
                   const SizedBox(height: 8),
+                  if (_modeYt) ...[
+                    Text(
+                        'Mode: $_labelModePemutarYt • Kualitas: ${_ytKualitasAktif.isNotEmpty ? _labelKualitasYt(_ytKualitasAktif) : 'Otomatis'}',
+                        style: _gaya(12, FontWeight.w600, _variant)),
+                    if (_streamErrorTerakhir.isNotEmpty)
+                      Text('Error terakhir: $_streamErrorTerakhir',
+                          style: _gaya(12, FontWeight.w400, _amber)),
+                    const SizedBox(height: 10),
+                  ],
                   SizedBox(
                     height: 48,
                     child: Row(children: [
@@ -7162,6 +7175,7 @@ class _RuangNontonState extends State<RuangNontonPage>
                       aspectRatio: 16 / 9,
                       child: _playerYtArea(penuh: false),
                     ),
+                  if (_modeYt && !_pemutarTersembunyi) _stripDiagnostikYt(),
                   if (!_kontrolDiAtasVideo && !_pemutarTersembunyi)
                     _barKontrolBawah(),
                   if (_panelChatBuka)
@@ -7194,6 +7208,35 @@ class _RuangNontonState extends State<RuangNontonPage>
                   _bilahBawahMinimal(),
                 ]),
               ]),
+      ),
+    );
+  }
+
+  /// Strip diagnostik permanen di bawah pemutar portrait: mode yang
+  /// sedang jalan + error terakhir, supaya yang terlihat di layar
+  /// langsung bisa dilaporkan tanpa membuka pengaturan.
+  Widget _stripDiagnostikYt() {
+    final kualitas = _ytKualitasAktif.isNotEmpty
+        ? _labelKualitasYt(_ytKualitasAktif)
+        : 'Otomatis';
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(12, 5, 12, 5),
+      color: Colors.black.withValues(alpha: 0.55),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('Mode: $_labelModePemutarYt • Kualitas: $kualitas',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: _gaya(11, FontWeight.w600, _variant)),
+          if (_streamErrorTerakhir.isNotEmpty)
+            Text('Error: $_streamErrorTerakhir',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: _gaya(11, FontWeight.w400, _amber)),
+        ],
       ),
     );
   }
