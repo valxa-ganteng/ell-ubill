@@ -3337,6 +3337,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
   Timer? _timerCekKonten;
   String _diagJs = '-';
   String _diagErr = '-';
+  String _diagBlokir = '-';
   bool _sudahAutoReload = false;
 
   _Platform get _p => widget.platform;
@@ -3356,9 +3357,31 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
       ..setNavigationDelegate(NavigationDelegate(
         // Blokir intent://, market://, nflx:// dkk: tidak pernah ada
         // ERR_UNKNOWN_URL_SCHEME, Netflix tetap terbuka di WebView.
-        onNavigationRequest: (req) => _bolehNavigasi(req.url)
-            ? NavigationDecision.navigate
-            : NavigationDecision.prevent,
+        onNavigationRequest: (req) {
+          if (_bolehNavigasi(req.url)) return NavigationDecision.navigate;
+          _diagBlokir = req.url;
+          // intent:// dari banner aplikasi: ambil URL fallback di
+          // fragment-nya bila ada. Mencegah saja membuat load utama
+          // mati menjadi halaman kosong yang langsung "selesai".
+          try {
+            final u = Uri.parse(req.url);
+            if (u.scheme == 'intent') {
+              final frag = u.fragment;
+              const kunci = 'browser_fallback_url=';
+              final i = frag.indexOf(kunci);
+              if (i >= 0) {
+                var v = frag.substring(i + kunci.length);
+                final semi = v.indexOf(';');
+                if (semi >= 0) v = v.substring(0, semi);
+                final dec = Uri.decodeComponent(v);
+                if (dec.startsWith('http')) {
+                  _ctrl.loadRequest(Uri.parse(dec));
+                }
+              }
+            }
+          } catch (_) {}
+          return NavigationDecision.prevent;
+        },
         onProgress: (prog) {
           if (mounted) setState(() => _muat = prog);
         },
@@ -3395,7 +3418,6 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
           _url = u;
           _urlWebDariJelajah = u;
           _muatTimer?.cancel();
-          _timerCekKonten?.cancel();
           _sedangMuat = false;
           if (mounted) {
             setState(() {
@@ -3413,6 +3435,14 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
             if (t != null && t.isNotEmpty && mounted) {
               setState(() => _judul = t);
             }
+          } catch (_) {}
+          try {
+            final r = await _ctrl
+                .runJavaScriptReturningResult(
+                    "document.readyState + ' | ' + document.title + ' | ' + (document.body ? document.body.innerHTML.length : 0) + ' | ' + document.documentElement.lang")
+                .timeout(const Duration(seconds: 3));
+            _diagJs = 'akhir: $r';
+            if (mounted) setState(() {});
           } catch (_) {}
         },
         onUrlChange: (chg) {
@@ -3567,7 +3597,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
   }
 
   Future<void> _cekKontenSekali() async {
-    if (!mounted || !_sedangMuat) return;
+    if (!mounted) return;
     var selesai = false;
     try {
       final js = _p.id == 'youtube'
@@ -3583,7 +3613,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
       final kids = bag.length > 2 ? (int.tryParse(bag[2]) ?? 0) : 0;
       selesai = items > 0 ||
           (bag.isNotEmpty && bag[0] == 'complete' && kids > 3);
-      if (mounted && !selesai) setState(() {});
+      if (mounted) setState(() {});
     } catch (_) {}
     if (!mounted || !selesai || !_sedangMuat) return;
     _sedangMuat = false;
@@ -3818,8 +3848,8 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
                     padding: const EdgeInsets.fromLTRB(8, 5, 8, 5),
                     color: Colors.black.withValues(alpha: 0.72),
                     child: Text(
-                      'muat $_muat% sedang=$_sedangMuat gagal=$_gagalMuat\njs: $_diagJs\nerr: $_diagErr\n$_url',
-                      maxLines: 4,
+                      'muat $_muat% sedang=$_sedangMuat gagal=$_gagalMuat\njs: $_diagJs\nerr: $_diagErr\nblokir: $_diagBlokir\n$_url',
+                      maxLines: 5,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                           color: Colors.amberAccent, fontSize: 10),
