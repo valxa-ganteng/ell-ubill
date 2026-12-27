@@ -2421,6 +2421,13 @@ const _jsTemaGelapDesktop = r'''
       'ytd-feed-filter-chip-bar-renderer, #chip-bar {' +
       'display: none !important; height: 0 !important;' +
       'opacity: 0 !important; }' +
+      'ytd-masthead #guide-button, ytd-masthead ytd-voice-search-button,' +
+      'ytd-masthead #voice-search-button, ytd-masthead #avatar-btn,' +
+      'ytd-masthead #signin, ytd-masthead ytd-button-renderer#signin,' +
+      'ytd-masthead ytd-notification-topbar-button-renderer,' +
+      'ytd-masthead ytd-topbar-menu-button-renderer,' +
+      'ytd-masthead #create-button, ytd-masthead #menu-button {' +
+      'display: none !important; }' +
       '::selection { background: rgba(255, 0, 0, 0.35) !important; }';
     (document.head || document.documentElement).appendChild(s);
   }
