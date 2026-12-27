@@ -2286,19 +2286,26 @@ const _jsSembunyiIklanFeed = r'''
     var s = document.createElement('style');
     s.id = styleId;
     s.textContent =
-      'ytm-ad-slot-renderer, .ad-slot-renderer { display: none !important; }' +
-      'ytm-rich-item-renderer:has(ytm-ad-slot-renderer) { display: none !important; }' +
-      'ytm-video-with-context-renderer:has(.ad-badge) { display: none !important; }' +
-      'ytm-rich-item-renderer:has(.ad-badge) { display: none !important; }' +
+      'ytm-ad-slot-renderer, .ad-slot-renderer, .ad-badge { display: none !important; }' +
       '.ytp-ad-overlay-container, .ytp-ad-text-overlay { display: none !important; }';
     (document.head || document.documentElement).appendChild(s);
+  }
+  function iklanAsli(el) {
+    // Hanya sembunyikan bila iklannya BENAR-BENAR tampil (badge
+    // berteks atau slot terisi). Elemen iklan kosong yang dicap
+    // Polymer ke semua item tidak boleh menyembunyikan seluruh feed.
+    var b = el.querySelector('.ad-badge');
+    if (b && b.textContent && b.textContent.trim().length > 0) return true;
+    var sl = el.querySelector('ytm-ad-slot-renderer, .ad-slot-renderer');
+    if (sl && sl.children.length > 0 && sl.offsetHeight > 0) return true;
+    return false;
   }
   function bersih() {
     try {
       var calon = document.querySelectorAll('ytm-rich-item-renderer, ytm-video-with-context-renderer');
       for (var i = 0; i < calon.length; i++) {
         var el = calon[i];
-        if (el.querySelector('ytm-ad-slot-renderer, .ad-badge, .ad-slot-renderer')) {
+        if (iklanAsli(el)) {
           if (el.style.display !== 'none') el.style.display = 'none';
         }
       }
@@ -3452,7 +3459,13 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
     } catch (_) {}
     _url = _p.urlAwal;
     _tandaiMuatBaru();
-    _ctrl.loadRequest(Uri.parse(_p.urlAwal));
+    // Muat setelah frame pertama: WebView native sudah tercipta,
+    // sehingga cookie pihak ketiga bisa diizinkan SEBELUM halaman
+    // dan panggilan API feed-nya mulai berjalan.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _izinkanCookiePihakKetiga(_ctrl);
+      _ctrl.loadRequest(Uri.parse(_p.urlAwal));
+    });
   }
 
   @override
@@ -3536,7 +3549,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
     var selesai = false;
     try {
       final js = _p.id == 'youtube'
-          ? "document.querySelectorAll('ytm-rich-item-renderer, ytm-video-with-context-renderer, ytm-item-section-renderer').length"
+          ? "(function(){var l=document.querySelectorAll('ytm-rich-item-renderer, ytm-video-with-context-renderer, ytm-item-section-renderer');var n=0;for(var i=0;i<l.length;i++){if(l[i].offsetHeight>0)n++;}return n;})()"
           : "document.readyState === 'complete' && document.body ? document.body.children.length : 0";
       final r = await _ctrl
           .runJavaScriptReturningResult(js)
