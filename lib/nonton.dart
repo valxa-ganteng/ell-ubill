@@ -1260,7 +1260,7 @@ class _NontonPageState extends State<NontonPage> {
   /// Kartu sumber cepat ala ketukan sumber di lobby Rave:
   /// membuka halaman platform langsung tanpa lewat pemilih.
   Widget _kartuSumber() {
-    Widget kartu(_Platform p, Widget lambang, String sub) => Expanded(
+    Widget kartu(_Platform p, Widget lambang, String sub, VoidCallback aksi) => Expanded(
           child: SizedBox(
             height: 88,
             child: Material(
@@ -1268,16 +1268,7 @@ class _NontonPageState extends State<NontonPage> {
               shape: _bentuk(16),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (_) => _PlatformPage(
-                            platform: p,
-                            dariRuang: false,
-                            rayAktif: rayAktif)),
-                  );
-                },
+                onTap: aksi,
                 child: Padding(
                   padding: const EdgeInsets.all(12),
                   child: Column(
@@ -1318,6 +1309,9 @@ class _NontonPageState extends State<NontonPage> {
               color: Colors.white, size: 24),
         ),
         'Jelajah & cari video',
+        () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const _GotubePage())),
       ),
       const SizedBox(width: 12),
       kartu(
@@ -1339,6 +1333,11 @@ class _NontonPageState extends State<NontonPage> {
                   height: 1)),
         ),
         'Pakai akun Netflix kamu',
+        () => Navigator.push(
+            context,
+            MaterialPageRoute(
+                builder: (_) => _PlatformPage(
+                    platform: nf, dariRuang: false, rayAktif: rayAktif))),
       ),
     ]);
   }
@@ -3076,8 +3075,12 @@ class _PemilihPlatformState extends State<PemilihPlatformPage> {
     final hasil = await Navigator.push<_Video>(
       context,
       MaterialPageRoute(
-        builder: (_) => _PlatformPage(
-            platform: p, dariRuang: widget.dariRuang, rayAktif: rayAktif),
+        builder: (_) => p.id == 'youtube'
+            ? _GotubePage(dariRuang: widget.dariRuang)
+            : _PlatformPage(
+                platform: p,
+                dariRuang: widget.dariRuang,
+                rayAktif: rayAktif),
       ),
     );
     if (!mounted) return;
@@ -3682,6 +3685,329 @@ class _PlatformPageState extends State<_PlatformPage> {
 /// login akun masing-masing, browse, dan search seperti di browser biasa,
 /// tanpa pindah ke aplikasi lain. Tombol "Tonton Bareng" muncul otomatis
 /// begitu halaman konten terdeteksi.
+/// Jelajah YouTube gaya GoTube: cari + daftar video dari
+/// server sendiri, ketuk langsung masuk ruang. Situs YouTube
+/// resmi tetap dibuka dari ikon bahasa di kepala.
+class _GotubePage extends StatefulWidget {
+  final bool dariRuang;
+  const _GotubePage({super.key, this.dariRuang = false});
+
+  @override
+  State<_GotubePage> createState() => _GotubePageState();
+}
+
+class _GotubePageState extends State<_GotubePage> {
+  final _cariCtrl = TextEditingController();
+  List<Map<String, dynamic>> _hasil = [];
+  bool _muat = false;
+  String _galat = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _cari('');
+  }
+
+  @override
+  void dispose() {
+    _cariCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _cari(String q) async {
+    if (_muat) return;
+    if (mounted) {
+      setState(() {
+        _muat = true;
+        _galat = '';
+      });
+    }
+    final client = HttpClient();
+    client.connectionTimeout = const Duration(seconds: 20);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      var base = (prefs.getString('ntn_serverUrl') ?? '').trim();
+      if (base.isEmpty) base = _serverUrlBawaan;
+      base = base.replaceAll(RegExp(r'/+$'), '');
+      final tokenMentah =
+          (prefs.getString('ntn_serverToken') ?? '').trim();
+      final token =
+          tokenMentah.isNotEmpty ? tokenMentah : _serverTokenBawaan;
+      final kata = q.trim();
+      final alamat = kata.isEmpty
+          ? '$base/api/feed'
+          : '$base/api/feed?q=${Uri.encodeQueryComponent(kata)}';
+      final req = await client
+          .getUrl(Uri.parse(alamat))
+          .timeout(const Duration(seconds: 30));
+      req.headers.set('X-Ell-Token', token);
+      final resp =
+          await req.close().timeout(const Duration(seconds: 90));
+      final body = await resp
+          .transform(utf8.decoder)
+          .join()
+          .timeout(const Duration(seconds: 90));
+      if (resp.statusCode != 200) {
+        if (mounted) {
+          setState(() => _galat = 'Server daftar video belum bisa dihubungi.');
+        }
+        return;
+      }
+      final j = Map<String, dynamic>.from(jsonDecode(body) as Map);
+      final vids = (j['videos'] as List?) ?? [];
+      final hasil = vids
+          .whereType<Map>()
+          .map((m) => Map<String, dynamic>.from(m))
+          .toList();
+      if (!mounted) return;
+      setState(() => _hasil = hasil);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _galat = 'Server daftar video belum bisa dihubungi.');
+      }
+    } finally {
+      client.close(force: true);
+      if (mounted) setState(() => _muat = false);
+    }
+  }
+
+  String _formatViews(Object? v) {
+    final num n = v is num ? v : (num.tryParse('${v ?? ''}') ?? 0);
+    String ringkas(double x) =>
+        x.toStringAsFixed(1).replaceAll('.', ',');
+    if (n >= 1000000) return '${ringkas(n / 1000000)} jt';
+    if (n >= 1000) return '${ringkas(n / 1000)} rb';
+    return '${n.toInt()}';
+  }
+
+  void _buka(Map<String, dynamic> v) {
+    final id = (v['id'] ?? '').toString();
+    if (id.isEmpty) return;
+    final video = _Video(
+      id: id,
+      judul: (v['title'] ?? 'Tanpa judul').toString(),
+      platform: 'YouTube',
+      link: 'https://www.youtube.com/watch?v=$id',
+      thumb: (v['thumb'] ?? '').toString(),
+      durasi: (v['durasi'] ?? '').toString(),
+    );
+    if (widget.dariRuang) {
+      Navigator.pop(context, video);
+    } else {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => RuangNontonPage(video: video)),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: Stack(children: [
+          const Positioned.fill(child: _RaveMeshBackground()),
+          SafeArea(
+            child: Column(children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+                child: Row(children: [
+                  IconButton(
+                    tooltip: 'Kembali',
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.arrow_back_rounded,
+                        color: Colors.white),
+                  ),
+                  Expanded(
+                    child: Text('GoTube',
+                        style: _gaya(18, FontWeight.w800)),
+                  ),
+                  IconButton(
+                    tooltip: 'Buka situs YouTube',
+                    onPressed: () {
+                      final yt = _semuaPlatform.firstWhere(
+                          (p) => p.id == 'youtube',
+                          orElse: () => _semuaPlatform.first);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => _PlatformPage(
+                                platform: yt,
+                                dariRuang: widget.dariRuang,
+                                rayAktif: true)),
+                      );
+                    },
+                    icon: const Icon(Icons.language_rounded,
+                        color: Colors.white70),
+                  ),
+                ]),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.42),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.10)),
+                  ),
+                  child: Row(children: [
+                    const Icon(Icons.search,
+                        color: Colors.white70, size: 20),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: _cariCtrl,
+                        style: const TextStyle(color: Colors.white),
+                        cursorColor: Colors.white,
+                        textInputAction: TextInputAction.search,
+                        onSubmitted: _cari,
+                        decoration: const InputDecoration(
+                          hintText: 'Cari video',
+                          hintStyle: TextStyle(color: Colors.white70),
+                          border: InputBorder.none,
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Cari',
+                      onPressed: () => _cari(_cariCtrl.text),
+                      icon: const Icon(Icons.search_rounded,
+                          color: Colors.white),
+                    ),
+                  ]),
+                ),
+              ),
+              Expanded(
+                child: _muat && _hasil.isEmpty
+                    ? const Center(child: _LoaderNadi(ukuran: 48))
+                    : _hasil.isEmpty
+                        ? Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(Icons.cloud_off_rounded,
+                                        color: Colors.white70, size: 32),
+                                    const SizedBox(height: 10),
+                                    Text(
+                                      _galat.isEmpty
+                                          ? 'Belum ada hasil. Ketik kata kunci lalu cari.'
+                                          : _galat,
+                                      textAlign: TextAlign.center,
+                                      style:
+                                          _gaya(13, FontWeight.w400, _variant),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    FilledButton(
+                                      onPressed: () => _cari(_cariCtrl.text),
+                                      child: const Text('Coba Lagi'),
+                                    ),
+                                  ]),
+                            ),
+                          )
+                        : ListView.builder(
+                            padding:
+                                const EdgeInsets.fromLTRB(12, 4, 12, 20),
+                            itemCount: _hasil.length,
+                            itemBuilder: (_, i) {
+                              final v = _hasil[i];
+                              final judul =
+                                  (v['title'] ?? 'Tanpa judul').toString();
+                              final channel =
+                                  (v['channel'] ?? '').toString();
+                              final views =
+                                  num.tryParse('${v['views'] ?? 0}') ?? 0;
+                              final durasi =
+                                  (v['durasi'] ?? '').toString();
+                              final sub = [
+                                if (channel.isNotEmpty) channel,
+                                if (views > 0)
+                                  '${_formatViews(views)} ditonton',
+                                if (durasi.isNotEmpty) durasi,
+                              ].join(' \u2022 ');
+                              return Container(
+                                margin: const EdgeInsets.only(bottom: 12),
+                                decoration: BoxDecoration(
+                                  color:
+                                      Colors.white.withValues(alpha: 0.05),
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                      color: Colors.white
+                                          .withValues(alpha: 0.08)),
+                                ),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(14),
+                                  onTap: () => _buka(v),
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(8),
+                                    child: Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          ClipRRect(
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                            child: SizedBox(
+                                              width: 120,
+                                              height: 68,
+                                              child: Image.network(
+                                                (v['thumb'] ?? '').toString(),
+                                                fit: BoxFit.cover,
+                                                errorBuilder: (_, __, ___) =>
+                                                    Container(
+                                                  color: Colors.white10,
+                                                  child: const Icon(
+                                                      Icons.play_arrow_rounded,
+                                                      color: Colors.white70),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 10),
+                                          Expanded(
+                                            child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(judul,
+                                                      maxLines: 2,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: _gaya(13,
+                                                          FontWeight.w600)),
+                                                  const SizedBox(height: 4),
+                                                  Text(sub,
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: _gaya(
+                                                          11,
+                                                          FontWeight.w400,
+                                                          _variant)),
+                                                ]),
+                                          ),
+                                        ]),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+              ),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
 class HalamanPlatformWeb extends StatefulWidget {
   final _Platform platform;
 
