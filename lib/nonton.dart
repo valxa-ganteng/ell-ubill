@@ -3448,6 +3448,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
   String _diagBlokir = '-';
   bool _sudahAutoReload = false;
   bool _sudahDesktop = false;
+  bool _sudahTrending = false;
 
   _Platform get _p => widget.platform;
 
@@ -3662,6 +3663,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
   /// memicu onPageFinished).
   void _tandaiMuatBaru() {
     _sedangMuat = true;
+    _sudahTrending = false;
     _gagalMuat = false;
     _muatMulai = DateTime.now();
     _jadwalkanBatasMuat();
@@ -3763,8 +3765,50 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
           return;
         }
       }
+      if (_p.id == 'youtube' &&
+          _url.contains('www.youtube.com') &&
+          items == 0 &&
+          bag.isNotEmpty &&
+          bag[0] == 'complete' &&
+          kids > 3 &&
+          _sudahAutoReload &&
+          !_sudahTrending &&
+          ((Uri.tryParse(_url)?.path ?? '').isEmpty ||
+              (Uri.tryParse(_url)?.path ?? '') == '/')) {
+        // Muat ulang pun tetap kosong: buka Trending sekali agar
+        // video tetap muncul (beranda signed-out kadang memang
+        // placeholder kosong).
+        _sudahTrending = true;
+        _tandaiMuatBaru();
+        _sudahTrending = true;
+        _ctrl.loadRequest(
+            Uri.parse('https://www.youtube.com/feed/trending'));
+        return;
+      }
       if (selesai && _url.contains('www.youtube.com')) {
         _timerCekKonten?.cancel();
+      }
+      if (_p.id == 'youtube' &&
+          _url.contains('m.youtube.com') &&
+          !_sedangMuat &&
+          items == 0 &&
+          bag.length > 2 &&
+          bag[2] == '0' &&
+          bag.isNotEmpty &&
+          bag[0] == 'complete' &&
+          !_sudahDesktop) {
+        // Placeholder kosong sama sekali (total kartu 0, mis.
+        // belum ada riwayat/cookie): muat ulang tidak menolong —
+        // langsung ke desktop yang feed-nya dari server.
+        _sudahDesktop = true;
+        try {
+          SharedPreferences.getInstance()
+              .then((p) => p.setBool('ntn_ytDesktop', true));
+        } catch (_) {}
+        _tandaiMuatBaru();
+        _ctrl.setUserAgent(_uaDesktop);
+        _ctrl.loadRequest(Uri.parse('https://www.youtube.com/'));
+        return;
       }
       if (_p.id == 'youtube' &&
           _url.contains('m.youtube.com') &&
@@ -4028,18 +4072,10 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
                     ),
                   ),
                 ),
-              if (_sedangMuat && !_gagalMuat) ...[
-                Positioned.fill(
-                  child: ClipRect(
-                    child: BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-                      child: Container(
-                          color: Colors.black.withValues(alpha: 0.16)),
-                    ),
-                  ),
+              if (_sedangMuat && !_gagalMuat)
+                const IgnorePointer(
+                  child: Center(child: _LoaderNadi(ukuran: 48)),
                 ),
-                const Center(child: _LoaderNadi(ukuran: 48)),
-              ],
               if (_gagalMuat)
                 Center(
                   child: Container(
