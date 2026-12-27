@@ -3352,7 +3352,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
     )
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(Colors.black)
-      ..setUserAgent(_uaUntukPlatform(_p.id))
+      ..setUserAgent(_p.id == 'youtube' ? null : _uaUntukPlatform(_p.id))
       ..setNavigationDelegate(NavigationDelegate(
         // Blokir intent://, market://, nflx:// dkk: tidak pernah ada
         // ERR_UNKNOWN_URL_SCHEME, Netflix tetap terbuka di WebView.
@@ -3382,7 +3382,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
           // hanya memulai muatan baru bila sebelumnya sudah selesai
           // (mis. tautan diketuk di dalam halaman).
           if (!_sedangMuat) _tandaiMuatBaru();
-          if (_p.id == 'youtube') _ctrl.runJavaScript(_jsTemaYoutube);
+          // Uji polos: YouTube dimuat tanpa suntikan apa pun.
           if (_p.id == 'web') _alamatCtrl.text = u;
           if (mounted) {
             setState(() {
@@ -3403,9 +3403,8 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
               _gagalMuat = false;
             });
           }
-          if (!(_p.id == 'netflix' && u.contains('/login'))) await _ctrl.runJavaScript(_jsSinkron);
-          if (_p.id == 'youtube') await _ctrl.runJavaScript(_jsTemaYoutube);
-          if (_p.id == 'youtube') await _ctrl.runJavaScript(_jsSembunyiIklanFeed);
+          if (_p.id != 'youtube' &&
+              !(_p.id == 'netflix' && u.contains('/login'))) await _ctrl.runJavaScript(_jsSinkron);
           _izinkanCookiePihakKetiga(_ctrl);
           _flushCookie();
           try {
@@ -3456,6 +3455,22 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
           if (urlTick.isNotEmpty) _cekAutoConnect(urlTick);
         } catch (_) {}
       });
+    _ctrl.setOnConsoleMessage((m) {
+      if (m.level == JavaScriptLogLevel.error) _diagErr = m.message;
+    });
+    Timer.periodic(const Duration(seconds: 2), (t) async {
+      if (!mounted) return t.cancel();
+      if (_p.id != 'youtube') return t.cancel();
+      try {
+        final r = await _ctrl
+            .runJavaScriptReturningResult(
+                "document.readyState + ' video=' + document.querySelectorAll('ytm-rich-item-renderer, ytm-video-with-context-renderer').length + ' teks=' + (document.body ? document.body.innerText.length : 0) + ' tinggi=' + (document.body ? document.body.scrollHeight : 0) + ' layar=' + window.innerWidth + 'x' + window.innerHeight")
+            .timeout(const Duration(seconds: 2));
+        if (mounted) setState(() => _diagJs = r.toString());
+      } catch (e) {
+        if (mounted) setState(() => _diagJs = 'gagal cek: $e');
+      }
+    });
     try {
       final plat = _ctrl.platform;
       if (plat is AndroidWebViewController) {
@@ -3577,7 +3592,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
           .runJavaScriptReturningResult(js)
           .timeout(const Duration(seconds: 2));
       final t = r.toString();
-      _diagJs = t;
+      if (_p.id != 'youtube') _diagJs = t;
       final bag = t.split(':');
       final items = bag.length > 1 ? (int.tryParse(bag[1]) ?? 0) : 0;
       final kids = bag.length > 2 ? (int.tryParse(bag[2]) ?? 0) : 0;
