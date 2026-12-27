@@ -193,8 +193,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view tes-apk --repo ${{ github.repository }} >/dev/null 2>&1; then
-            gh release upload tes-apk ell-ubill.apk --clobber --repo ${{ github.repository }}
+          if gh release view tes-apk-claude --repo ${{ github.repository }} >/dev/null 2>&1; then
+            gh release upload tes-apk-claude ell-ubill.apk --clobber --repo ${{ github.repository }}
           else
-            gh release create tes-apk ell-ubill.apk --prerelease --title "APK tes Ell & Ubill" --notes "APK tes terbaru: unduh ell-ubill.apk langsung dari sini (bukan dari ZIP artifact)." --repo ${{ github.repository }}
+            gh release create tes-apk-claude ell-ubill.apk --prerelease --title "APK tes Ell & Ubill (Claude)" --notes "APK tes terbaru: unduh ell-ubill.apk langsung dari sini (bukan dari ZIP artifact)." --repo ${{ github.repository }}
           fi
