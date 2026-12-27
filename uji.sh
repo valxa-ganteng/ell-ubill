@@ -1,7 +1,14 @@
 adb install -r build/app/outputs/flutter-apk/app-debug.apk
+adb shell settings put global hide_error_dialogs 1
+mkdir -p hasil
 adb logcat -c
 adb shell monkey -p com.example.ell_ubill -c android.intent.category.LAUNCHER 1
-mkdir -p hasil
-for t in 20 40 60; do sleep 20; adb exec-out screencap -p > hasil/layar_$t.png; done
-adb shell dumpsys webviewupdate | grep -i "current webview" > hasil/webview.txt
-adb logcat -d | grep -iE "chromium|console|flutter|cr_" | tail -n 200 > hasil/log.txt
+sleep 50; adb exec-out screencap -p > hasil/a_beranda.png
+adb shell input tap 540 648; sleep 6
+adb shell input text "lofi%smusic"; sleep 2
+adb shell input keyevent 66; sleep 25
+adb exec-out screencap -p > hasil/b_cari.png
+adb shell input tap 540 700; sleep 25
+adb exec-out screencap -p > hasil/c_pilih.png
+adb logcat -d | grep -E "E/flutter|I/flutter|chromium.*CONSOLE|AndroidRuntime" | tail -n 80 > hasil/log.txt
+true
