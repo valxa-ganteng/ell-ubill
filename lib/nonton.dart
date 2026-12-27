@@ -10296,3 +10296,11 @@ class _DonatPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
+
+/// Khusus branch uji: buka langsung layar jelajah YouTube.
+class UjiYoutube extends StatelessWidget {
+  const UjiYoutube({super.key});
+  @override
+  Widget build(BuildContext context) =>
+      HalamanPlatformWeb(platform: _semuaPlatform.first, tertanam: true);
+}
