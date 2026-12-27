@@ -92,13 +92,32 @@ class Gerbang extends StatelessWidget {
         await Future.delayed(Duration(seconds: coba + 1));
       }
     }
+    try {
+      await FirebaseAuth.instance.signInAnonymously();
+      pesan.showSnackBar(
+        const SnackBar(
+          content: Text(
+              'Masuk Google gagal, kamu masuk sebagai tamu dulu ya.'),
+        ),
+      );
+      return;
+    } catch (_) {}
     debugPrint('Gagal masuk Google: $terakhir');
     pesan.showSnackBar(
       const SnackBar(
         content: Text(
-            'Gagal masuk Google. Tutup aplikasi ini, buka lagi, lalu coba sekali lagi. Kalau masih gagal, restart HP kamu dulu.'),
+            'Gagal masuk. Coba lagi sebentar lagi ya.'),
       ),
     );
+  }
+
+  Future<void> masukTamu(BuildContext context) async {
+    final pesan = ScaffoldMessenger.of(context);
+    try {
+      await FirebaseAuth.instance.signInAnonymously();
+    } catch (e) {
+      pesan.showSnackBar(SnackBar(content: Text('Gagal masuk tamu: $e')));
+    }
   }
 
   @override
@@ -122,6 +141,11 @@ class Gerbang extends StatelessWidget {
               FilledButton(
                 onPressed: () => masuk(context),
                 child: const Text('Masuk dengan Google'),
+              ),
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: () => masukTamu(context),
+                child: const Text('Lanjutkan sebagai tamu'),
               ),
             ]),
           ),
