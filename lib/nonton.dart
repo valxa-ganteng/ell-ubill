@@ -23,6 +23,8 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart' hide Video;
 
+const _uaStreamYt =
+    'com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip';
 const _surface = Color(0xFF0A0A0A);
 const _surfaceDim = Color(0xFF121212);
 const _containerLow = Color(0xFF141229);
@@ -3751,6 +3753,9 @@ class _RuangNontonState extends State<RuangNontonPage>
   String _streamVideoIdAktif = '';
   String _streamGagalVideoId = '';
   String _streamAudioUrl = '';
+  String _streamErrorTerakhir = '';
+  String _streamMuxedUrl = '';
+  bool _streamCobaMuxed = false;
   double _streamMulaiTertunda = 0;
   int _streamGenerasi = 0;
   Player? _streamPlayer;
@@ -4433,6 +4438,7 @@ class _RuangNontonState extends State<RuangNontonPage>
         _muatYtStream(_videoIdYt, _ytPos);
         return;
       }
+      _streamErrorTerakhir = 'embed ditolak -> halaman native';
       _ytModeNative = true;
       _sudahSeekAwal = false;
       _seekAwal = _ytPos;
@@ -4695,6 +4701,11 @@ class _RuangNontonState extends State<RuangNontonPage>
     ));
   }
 
+  String _potongError(String t) {
+    final bersih = t.replaceAll(RegExp(r'\s+'), ' ').trim();
+    return bersih.length > 180 ? bersih.substring(0, 180) : bersih;
+  }
+
   String _kunciKualitasDariTinggi(int h) {
     if (h >= 2160) return 'hd2160';
     if (h >= 1440) return 'hd1440';
@@ -4764,12 +4775,25 @@ class _RuangNontonState extends State<RuangNontonPage>
     _streamMencoba = true;
     _ytModeNative = false;
     _streamAudioUrl = '';
+    _streamErrorTerakhir = '';
+    _streamMuxedUrl = '';
+    _streamCobaMuxed = false;
     _streamMulaiTertunda = mulai;
     _musnahkanStream();
     if (mounted) setState(() {});
     final yt = YoutubeExplode();
     try {
-      final manifest = await yt.videos.streams.getManifest(videoId);
+      StreamManifest manifest;
+      try {
+        manifest = await yt.videos.streams.getManifest(videoId, ytClients: [
+          YoutubeApiClient.androidVr,
+          YoutubeApiClient.androidSdkless,
+          YoutubeApiClient.tv,
+        ]);
+      } catch (e) {
+        _streamErrorTerakhir = _potongError('extractor: $e');
+        manifest = await yt.videos.streams.getManifest(videoId);
+      }
       if (!mounted || generasi != _streamGenerasi || _videoIdYt != videoId) {
         return;
       }
@@ -4800,6 +4824,10 @@ class _RuangNontonState extends State<RuangNontonPage>
       if (audios.isNotEmpty) {
         _streamAudioUrl = audios.withHighestBitrate().url.toString();
       }
+      if (manifest.muxed.isNotEmpty) {
+        _streamMuxedUrl =
+            manifest.muxed.sortByBitrate().first.url.toString();
+      }
       final kunciSet = <String>{};
       for (final v in videos) {
         kunciSet.add(_kunciKualitasDariTinggi(v.videoResolution.height));
@@ -4824,7 +4852,10 @@ class _RuangNontonState extends State<RuangNontonPage>
       _ytBuffer = true;
       _pasangListenerStream(player);
       if (mounted) setState(() {});
-      await player.open(Media(videoPick.url.toString()), play: true);
+      await player.open(
+          Media(videoPick.url.toString(),
+              httpHeaders: const {'User-Agent': _uaStreamYt}),
+          play: true);
       if (generasi != _streamGenerasi) return;
       if (_streamAudioUrl.isNotEmpty) {
         await player.setAudioTrack(AudioTrack.uri(_streamAudioUrl));
@@ -4837,9 +4868,10 @@ class _RuangNontonState extends State<RuangNontonPage>
       if (_pemutarTersembunyi) await player.pause();
       _streamMencoba = false;
       _kirimStatusYt(paksa: true);
-    } catch (_) {
+    } catch (e) {
       _streamMencoba = false;
       _streamGagalVideoId = videoId;
+      _streamErrorTerakhir = _potongError('stream: $e');
       if (mounted &&
           generasi == _streamGenerasi &&
           _videoIdYt == videoId) {
@@ -4922,9 +4954,17 @@ class _RuangNontonState extends State<RuangNontonPage>
     }));
     _subStream.add(player.stream.error.listen((e) {
       if (!mounted || !_ytModeStream) return;
-      // Gagal sebelum sempat memutar sama sekali: turun ke IFrame
-      // sebagai jalur penyelamat, jangan berhenti di error.
-      if (!_streamPernahMain && _streamGagalVideoId != _videoIdYt) {
+      _streamErrorTerakhir = _potongError('player: $e');
+      if (_streamPernahMain) return;
+      // Gagal sebelum sempat memutar sama sekali: coba sekali lagi
+      // dengan stream muxed (satu berkas, tanpa trek audio eksternal)
+      // di player yang sama; baru turun ke IFrame bila itu pun gagal.
+      if (!_streamCobaMuxed && _streamMuxedUrl.isNotEmpty) {
+        _streamCobaMuxed = true;
+        _cobaStreamMuxed(player);
+        return;
+      }
+      if (_streamGagalVideoId != _videoIdYt) {
         _streamGagalVideoId = _videoIdYt;
         _ytModeStream = false;
         _musnahkanStream();
@@ -4932,6 +4972,37 @@ class _RuangNontonState extends State<RuangNontonPage>
         if (mounted) setState(() {});
       }
     }));
+  }
+
+  /// Percobaan kedua mode stream: putar stream muxed (audio+video
+  /// satu berkas) di player yang sama bila jalur adaptive gagal
+  /// dimuat sebelum sempat memutar.
+  Future<void> _cobaStreamMuxed(Player player) async {
+    try {
+      await player.open(
+        Media(_streamMuxedUrl,
+            httpHeaders: const {'User-Agent': _uaStreamYt}),
+        play: true,
+      );
+      await player.setRate(_ytRate > 0 ? _ytRate : 1.0);
+      await player.setVolume(volume.clamp(0.0, 100.0));
+      if (_ytPos > 0) {
+        await player.seek(
+            Duration(milliseconds: (_ytPos * 1000).round()));
+      }
+      if (_pemutarTersembunyi) await player.pause();
+    } catch (e) {
+      _streamErrorTerakhir = _potongError('muxed: $e');
+      if (mounted &&
+          !_streamPernahMain &&
+          _streamGagalVideoId != _videoIdYt) {
+        _streamGagalVideoId = _videoIdYt;
+        _ytModeStream = false;
+        _musnahkanStream();
+        _muatYtIframe(_videoIdYt, _ytPos);
+        if (mounted) setState(() {});
+      }
+    }
   }
 
   /// Perintah kontrol untuk player stream (cermin __ellCtrl):
@@ -5009,7 +5080,10 @@ class _RuangNontonState extends State<RuangNontonPage>
     final rate = _ytRate > 0 ? _ytRate : 1.0;
     _streamMulaiTertunda = pos;
     try {
-      await p.open(Media(pick.url.toString()), play: true);
+      await p.open(
+          Media(pick.url.toString(),
+              httpHeaders: const {'User-Agent': _uaStreamYt}),
+          play: true);
       if (_streamAudioUrl.isNotEmpty) {
         await p.setAudioTrack(AudioTrack.uri(_streamAudioUrl));
       }
@@ -5355,6 +5429,15 @@ class _RuangNontonState extends State<RuangNontonPage>
   bool get _modeNf => _platId == 'netflix' && _videoIdNf.isNotEmpty;
   bool get _modePlayerBaru => _modeYt || _modeNf;
   String get _mediaIdPlayer => _modeYt ? _videoIdYt : _videoIdNf;
+  String get _labelModePemutarYt {
+    if (_ytModeStream) {
+      return _streamCobaMuxed
+          ? 'Stream langsung (muxed)'
+          : 'Stream langsung';
+    }
+    if (_ytModeNative) return 'Halaman YouTube asli';
+    return 'IFrame resmi';
+  }
   double get _pPos => _modeYt ? _ytPos : _nfPos;
   double get _pDur => _modeYt ? _ytDur : _nfDur;
   bool get _pMain => _modeYt ? _ytMain : _nfMain;
@@ -6287,6 +6370,14 @@ class _RuangNontonState extends State<RuangNontonPage>
                   const SizedBox(height: 4),
                   Text('$sub • ${_fmtYt(_pDur)}',
                       style: _gaya(12, FontWeight.w400, _variant)),
+                  if (_modeYt) ...[
+                    const SizedBox(height: 6),
+                    Text('Mode pemutar: $_labelModePemutarYt',
+                        style: _gaya(12, FontWeight.w400, _variant)),
+                    if (_streamErrorTerakhir.isNotEmpty)
+                      Text('Error terakhir: $_streamErrorTerakhir',
+                          style: _gaya(12, FontWeight.w400, _amber)),
+                  ],
                   const SizedBox(height: 14),
                   Row(children: [
                     OutlinedButton(
