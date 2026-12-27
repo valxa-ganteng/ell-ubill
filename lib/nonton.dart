@@ -3533,9 +3533,12 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
           _urlWebDariJelajah = u;
           _muatTimer?.cancel();
           _sedangMuat = false;
-          if (_p.id != 'youtube' || u.contains('www.youtube.com')) {
+          if (_p.id != 'youtube') {
             _timerCekKonten?.cancel();
           }
+          // youtube.com: poller dibiarkan hidup sampai ia sendiri
+          // yang berhenti (feed terdeteksi / kosong sudah ditangani
+          // sekali di _cekKontenSekali).
           if (mounted) {
             setState(() {
               _muat = 100;
@@ -3740,6 +3743,26 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
       final kids = bag.length > 3 ? (int.tryParse(bag[3]) ?? 0) : 0;
       selesai = items > 0 ||
           (bag.isNotEmpty && bag[0] == 'complete' && kids > 3);
+      if (_p.id == 'youtube' &&
+          _url.contains('www.youtube.com') &&
+          items == 0 &&
+          bag.isNotEmpty &&
+          bag[0] == 'complete' &&
+          kids > 3 &&
+          !_sudahAutoReload) {
+        // Dokumen lengkap tapi kartu video nol (mis. cookie
+        // WebView baru setelah pasang ulang): muat ulang sekali —
+        // cookie dari muatan pertama kini sudah terbentuk. Hanya
+        // beranda dan halaman hasil pencarian.
+        final jalur = Uri.tryParse(_url)?.path ?? '';
+        if (jalur.isEmpty || jalur == '/' || jalur == '/results') {
+          _sudahAutoReload = true;
+          _tandaiMuatBaru();
+          _sudahAutoReload = true;
+          _ctrl.reload();
+          return;
+        }
+      }
       if (selesai && _url.contains('www.youtube.com')) {
         _timerCekKonten?.cancel();
       }
