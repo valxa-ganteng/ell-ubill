@@ -1545,7 +1545,7 @@ class _LatarBlurVideo extends StatelessWidget {
       );
     } else {
       isi = ClipRect(
-        child: ImageFiltered(
+        child: RepaintBoundary(child: ImageFiltered(
           imageFilter: ImageFilter.blur(sigmaX: 26, sigmaY: 26),
           child: Transform.scale(
             scale: 1.3,
@@ -1556,7 +1556,7 @@ class _LatarBlurVideo extends StatelessWidget {
                   Container(color: const Color(0xFF33373E)),
             ),
           ),
-        ),
+        )),
       );
     }
     return Stack(fit: StackFit.expand, children: [
@@ -8000,7 +8000,7 @@ class _RuangNontonState extends State<RuangNontonPage>
         // Latar thumbnail yang diburamkan + gradien
         Positioned.fill(
           child: ClipRect(
-            child: ImageFiltered(
+            child: RepaintBoundary(child: ImageFiltered(
               imageFilter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
               child: Transform.scale(
                 scale: 1.25,
@@ -8008,7 +8008,7 @@ class _RuangNontonState extends State<RuangNontonPage>
                     ? _gambarVideo(video!)
                     : Container(color: _surfaceDim),
               ),
-            ),
+            )),
           ),
         ),
         Positioned.fill(
@@ -8573,7 +8573,7 @@ class _RuangNontonState extends State<RuangNontonPage>
                 child: Stack(children: [
                   Positioned.fill(
                     child: ClipRect(
-                      child: ImageFiltered(
+                      child: RepaintBoundary(child: ImageFiltered(
                         imageFilter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
                         child: Transform.scale(
                           scale: 1.25,
@@ -8581,7 +8581,7 @@ class _RuangNontonState extends State<RuangNontonPage>
                               ? _gambarVideo(video!)
                               : Container(color: _surfaceDim),
                         ),
-                      ),
+                      )),
                     ),
                   ),
                   Positioned(
