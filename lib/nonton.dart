@@ -2231,7 +2231,7 @@ const _jsSembunyiIklanFeed = r'''
       for (var i = 0; i < calon.length; i++) {
         var el = calon[i];
         if (el.querySelector('ytm-ad-slot-renderer, .ad-badge, .ad-slot-renderer')) {
-          el.style.display = 'none';
+          if (el.style.display !== 'none') el.style.display = 'none';
         }
       }
     } catch (e) {}
@@ -3256,7 +3256,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
       onPermissionRequest: (r) => r.grant(),
     )
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(Colors.transparent)
+      ..setBackgroundColor(Colors.black)
       ..setUserAgent(_uaUntukPlatform(_p.id))
       ..setNavigationDelegate(NavigationDelegate(
         // Blokir intent://, market://, nflx:// dkk: tidak pernah ada
@@ -3538,9 +3538,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
   @override
   Widget build(BuildContext context) {
     final webBebas = _p.id == 'web';
-    return Stack(children: [
-      const Positioned.fill(child: _RaveMeshBackground()),
-      Column(children: [
+    return Column(children: [
       if (!widget.tertanam) _kepalaWeb(),
       if (webBebas) _bilahAlamat(),
       Expanded(
@@ -3554,6 +3552,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
             borderRadius:
                 BorderRadius.circular(_p.id == 'youtube' ? 0 : 18),
             child: Stack(fit: StackFit.expand, children: [
+              const Positioned.fill(child: _RaveMeshBackground()),
               WebViewWidget(controller: _ctrl),
               if (widget.tertanam)
                 Positioned(
@@ -3637,7 +3636,6 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
           ),
         ),
       ),
-      ]),
     ]);
   }
 }
