@@ -1,5 +1,8 @@
 name: Buat APK
 on: [push, workflow_dispatch]
+concurrency:
+  group: apk-release
+  cancel-in-progress: false
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -198,3 +201,14 @@ jobs:
           else
             gh release create tes-apk ell-ubill.apk --prerelease --title "APK tes Ell & Ubill" --notes "APK tes terbaru: unduh ell-ubill.apk langsung dari sini (bukan dari ZIP artifact)." --repo ${{ github.repository }}
           fi
+      - name: Pastikan file di Release sama persis
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/periksa
+          gh release download tes-apk --repo ${{ github.repository }} -p ell-ubill.apk -D /tmp/periksa
+          A=$(sha256sum ell-ubill.apk | cut -d' ' -f1)
+          B=$(sha256sum /tmp/periksa/ell-ubill.apk | cut -d' ' -f1)
+          echo "hash lokal=$A"
+          echo "hash rilis=$B"
+          [ "$A" = "$B" ]
