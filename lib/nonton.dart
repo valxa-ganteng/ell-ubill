@@ -2377,7 +2377,8 @@ const _jsTemaYoutube = r'''
       t = setTimeout(pasang, 250);
     });
     try {
-      obs.observe(document.documentElement, { childList: true, subtree: true });
+      obs.observe(document.head || document.documentElement,
+          { childList: true });
     } catch (e) {}
   }
 })();
@@ -2409,8 +2410,8 @@ const _jsTemaGelapDesktop = r'''
       'ytd-masthead, #masthead-container {' +
       'background: rgba(15, 15, 25, 0.82) !important;' +
       'background-color: rgba(15, 15, 25, 0.82) !important;' +
-      'backdrop-filter: blur(14px) !important;' +
-      '-webkit-backdrop-filter: blur(14px) !important;' +
+      'backdrop-filter: blur(6px) !important;' +
+      '-webkit-backdrop-filter: blur(6px) !important;' +
       'color: #ffffff !important; }' +
       '#title, #video-title, .title, ytd-rich-grid-media h3,' +
       'ytd-video-renderer #video-title, .yt-core-attributed-string {' +
@@ -2433,7 +2434,7 @@ const _jsTemaGelapDesktop = r'''
         'display:flex;justify-content:space-around;align-items:center;' +
         'background:rgba(15,15,25,0.88);' +
         'border-top:1px solid rgba(255,255,255,0.08);' +
-        'backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);' +
+        'backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);' +
         'padding:6px 0 calc(env(safe-area-inset-bottom) + 6px);' +
         'font-family:Roboto,Arial,sans-serif;';
       var items = [
@@ -2470,8 +2471,8 @@ const _jsTemaGelapDesktop = r'''
       t = setTimeout(function () { pasangDark(); pasangNav(); }, 250);
     });
     try {
-      obs.observe(document.documentElement,
-          { childList: true, subtree: true });
+      obs.observe(document.head || document.documentElement,
+          { childList: true });
     } catch (e) {}
   }
 })();
@@ -3519,6 +3520,9 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
           _urlWebDariJelajah = u;
           _muatTimer?.cancel();
           _sedangMuat = false;
+          if (_p.id != 'youtube' || u.contains('www.youtube.com')) {
+            _timerCekKonten?.cancel();
+          }
           if (mounted) {
             setState(() {
               _muat = 100;
@@ -3530,7 +3534,8 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
             await _ctrl.runJavaScript(_jsTemaYoutube);
           if (_p.id == 'youtube' && u.contains('www.youtube.com'))
             await _ctrl.runJavaScript(_jsTemaGelapDesktop);
-          if (_p.id == 'youtube') await _ctrl.runJavaScript(_jsSembunyiIklanFeed);
+          if (_p.id == 'youtube' && u.contains('m.youtube.com'))
+            await _ctrl.runJavaScript(_jsSembunyiIklanFeed);
           _izinkanCookiePihakKetiga(_ctrl);
           _flushCookie();
           try {
@@ -3722,6 +3727,9 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
       final kids = bag.length > 3 ? (int.tryParse(bag[3]) ?? 0) : 0;
       selesai = items > 0 ||
           (bag.isNotEmpty && bag[0] == 'complete' && kids > 3);
+      if (selesai && _url.contains('www.youtube.com')) {
+        _timerCekKonten?.cancel();
+      }
       if (_p.id == 'youtube' &&
           _url.contains('m.youtube.com') &&
           !_sedangMuat &&
