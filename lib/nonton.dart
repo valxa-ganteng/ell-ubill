@@ -1698,6 +1698,80 @@ class _LoaderNadiState extends State<_LoaderNadi>
   }
 }
 
+/// Loader kotak-kotak warna-warni ala animasi pemuatan Rave,
+/// dibuat ulang sebagai widget Flutter biasa.
+class _LoaderKotak extends StatefulWidget {
+  final double ukuran;
+  const _LoaderKotak({super.key, this.ukuran = 40});
+
+  @override
+  State<_LoaderKotak> createState() => _LoaderKotakState();
+}
+
+class _LoaderKotakState extends State<_LoaderKotak>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ger = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 720))
+    ..repeat();
+
+  static const _warna = [
+    Color(0xFFFFC61A),
+    Color(0xFFFF5449),
+    Color(0xFFB44DFF),
+    Color(0xFF38BDF8),
+    Color(0xFF2ECC71),
+  ];
+
+  @override
+  void dispose() {
+    _ger.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final uk = widget.ukuran;
+    return SizedBox(
+      width: uk * 2.7,
+      height: uk * 1.5,
+      child: AnimatedBuilder(
+        animation: _ger,
+        builder: (_, __) {
+          return Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              for (var i = 0; i < 5; i++)
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: uk * 0.07),
+                  child: Builder(builder: (_) {
+                    var f = (_ger.value - i * 0.13) % 1.0;
+                    if (f < 0) f += 1.0;
+                    final naik = f < 0.5 ? f * 2 : 2 - f * 2;
+                    return Transform.translate(
+                      offset: Offset(0, -naik * uk * 0.42),
+                      child: Transform.rotate(
+                        angle: (naik - 0.5) * 0.5,
+                        child: Container(
+                          width: uk * 0.44,
+                          height: uk * 0.44,
+                          decoration: BoxDecoration(
+                            color: _warna[i],
+                            borderRadius: BorderRadius.circular(uk * 0.09),
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
 class _RayBackground extends StatefulWidget {
   const _RayBackground();
 
@@ -2452,13 +2526,33 @@ const _jsTemaGelapDesktop = r'''
         'backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);' +
         'padding:6px 0 calc(env(safe-area-inset-bottom) + 6px);' +
         'font-family:Roboto,Arial,sans-serif;';
+      var _svg = '<svg width="24" height="24" viewBox="0 0 24 24" ' +
+        'fill="none" stroke="#ffffff" stroke-width="1.8" ' +
+        'stroke-linecap="round" stroke-linejoin="round">';
+      var _iBeranda = _svg +
+        '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 9.8V20h13V9.8"/>' +
+        '<path d="M9.8 20v-4.8h4.4V20"/></svg>';
+      var _iShorts =
+        '<svg width="24" height="24" viewBox="0 0 24 24" fill="#ffffff">' +
+        '<path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5z"/></svg>';
+      var _iBuat = _svg +
+        '<circle cx="12" cy="12" r="8.5"/>' +
+        '<path d="M12 8.5v7M8.5 12h7"/></svg>';
+      var _iLangganan = _svg +
+        '<rect x="3" y="7.5" width="18" height="12" rx="2.5"/>' +
+        '<path d="M6.2 7.5 8.4 4.5h7.2l2.2 3"/>' +
+        '<polygon points="10.2,10.6 15.8,13.5 10.2,16.4" fill="#ffffff" ' +
+        'stroke="none"/></svg>';
+      var _iProfil = _svg +
+        '<circle cx="12" cy="8" r="3.6"/>' +
+        '<path d="M4.8 20.2c1.4-3.4 4-5.1 7.2-5.1s5.8 1.7 7.2 5.1"/></svg>';
       var items = [
-        ['\u2302', 'Beranda', 'https://www.youtube.com/'],
-        ['\u26A1', 'Shorts', 'https://www.youtube.com/shorts'],
-        ['+', 'Buat', 'https://www.youtube.com/upload'],
-        ['\u25AD', 'Langganan',
+        [_iBeranda, 'Beranda', 'https://www.youtube.com/'],
+        [_iShorts, 'Shorts', 'https://www.youtube.com/shorts'],
+        [_iBuat, 'Buat', 'https://www.youtube.com/upload'],
+        [_iLangganan, 'Langganan',
             'https://www.youtube.com/feed/subscriptions'],
-        ['\uD83D\uDC64', 'Profil', 'https://www.youtube.com/account']
+        [_iProfil, 'Profil', 'https://www.youtube.com/account']
       ];
       for (var i = 0; i < items.length; i++) {
         (function (it) {
@@ -2467,8 +2561,9 @@ const _jsTemaGelapDesktop = r'''
             'display:flex;flex-direction:column;align-items:center;' +
             'color:#ffffff;cursor:pointer;min-width:56px;';
           b.innerHTML =
-            '<div style="font-size:19px;line-height:1.15">' + it[0] +
-            '</div>' + '<div style="font-size:10px">' + it[1] + '</div>';
+            '<div style="line-height:0">' + it[0] +
+            '</div>' + '<div style="font-size:10px;margin-top:3px">' +
+            it[1] + '</div>';
           b.onclick = function () { window.location.href = it[2]; };
           nav.appendChild(b);
         })(items[i]);
@@ -2982,7 +3077,7 @@ class _PemilihPlatformState extends State<PemilihPlatformPage> {
           ),
           if (memuat)
             const Positioned.fill(
-              child: Center(child: _LoaderNadi()),
+              child: Center(child: _LoaderKotak()),
             ),
         ]),
       ),
@@ -3924,7 +4019,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
             ),
             Expanded(
               child: _feedNativeMuat && _feedNative.isEmpty
-                  ? const Center(child: _LoaderNadi(ukuran: 48))
+                  ? const Center(child: _LoaderKotak(ukuran: 36))
                   : _feedNative.isEmpty
                       ? Center(
                           child: Column(
@@ -4427,7 +4522,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
                         ),
                       ),
                     ),
-                    const Center(child: _LoaderNadi(ukuran: 40)),
+                    const Center(child: _LoaderKotak(ukuran: 36)),
                   ]),
                 ),
               if (_feedKosongMentok && !_gagalMuat) _panelFeedNative(),
