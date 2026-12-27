@@ -4152,8 +4152,21 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
                   ),
                 ),
               if (_sedangMuat && !_gagalMuat)
-                const IgnorePointer(
-                  child: Center(child: _LoaderNadi(ukuran: 48)),
+                IgnorePointer(
+                  child: Stack(children: [
+                    Positioned.fill(
+                      child: ClipRect(
+                        child: BackdropFilter(
+                          filter:
+                              ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                          child: Container(
+                              color:
+                                  Colors.black.withValues(alpha: 0.10)),
+                        ),
+                      ),
+                    ),
+                    const Center(child: _LoaderNadi(ukuran: 40)),
+                  ]),
                 ),
               if (_feedKosongMentok && !_gagalMuat)
                 Center(
