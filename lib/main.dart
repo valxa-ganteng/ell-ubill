@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -76,7 +77,7 @@ class Gerbang extends StatelessWidget {
   Future<void> masuk(BuildContext context) async {
     final pesan = ScaffoldMessenger.of(context);
     Object? terakhir;
-    for (var coba = 0; coba < 3; coba++) {
+    for (var coba = 0; coba < 2; coba++) {
       try {
         await FirebaseAuth.instance
             .signInWithProvider(GoogleAuthProvider());
@@ -88,36 +89,50 @@ class Gerbang extends StatelessWidget {
             teks.contains('unknown') ||
             teks.contains('network') ||
             teks.contains('too-many-requests');
-        if (!bisaCobaLagi || coba == 2) break;
-        await Future.delayed(Duration(seconds: coba + 1));
+        if (!bisaCobaLagi || coba == 1) break;
+        await Future.delayed(const Duration(seconds: 1));
       }
     }
     try {
-      await FirebaseAuth.instance.signInAnonymously();
-      pesan.showSnackBar(
-        const SnackBar(
-          content: Text(
-              'Masuk Google gagal, kamu masuk sebagai tamu dulu ya.'),
-        ),
+      final g = await GoogleSignIn().signIn();
+      if (g == null) {
+        pesan.showSnackBar(
+            const SnackBar(content: Text('Masuk Google dibatalkan.')));
+        return;
+      }
+      final auth = await g.authentication;
+      await FirebaseAuth.instance.signInWithCredential(
+        GoogleAuthProvider.credential(
+            accessToken: auth.accessToken, idToken: auth.idToken),
       );
       return;
-    } catch (_) {}
-    debugPrint('Gagal masuk Google: $terakhir');
-    pesan.showSnackBar(
-      const SnackBar(
-        content: Text(
-            'Gagal masuk. Coba lagi sebentar lagi ya.'),
-      ),
-    );
+    } catch (e) {
+      terakhir = e;
+    }
+    await masukTamu(context);
+    debugPrint('Semua jalur masuk Google gagal: $terakhir');
   }
 
   Future<void> masukTamu(BuildContext context) async {
     final pesan = ScaffoldMessenger.of(context);
     try {
       await FirebaseAuth.instance.signInAnonymously();
-    } catch (e) {
-      pesan.showSnackBar(SnackBar(content: Text('Gagal masuk tamu: $e')));
-    }
+      pesan.showSnackBar(
+        const SnackBar(
+          content: Text('Kamu masuk sebagai tamu dulu ya.'),
+        ),
+      );
+      return;
+    } catch (_) {}
+    if (!context.mounted) return;
+    pesan.showSnackBar(
+      const SnackBar(
+        content: Text(
+            'Kamu masuk sebagai tamu di HP ini dulu ya — fitur online menyusul setelah masuk berhasil.'),
+      ),
+    );
+    Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => const Home()));
   }
 
   @override
