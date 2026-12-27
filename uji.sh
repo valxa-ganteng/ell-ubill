@@ -8,7 +8,8 @@ adb shell input tap 540 648; sleep 6
 adb shell input text "lofi%smusic"; sleep 2
 adb shell input keyevent 66; sleep 25
 adb exec-out screencap -p > hasil/b_cari.png
-adb shell input tap 540 700; sleep 25
+adb shell input tap 540 700; sleep 45
 adb exec-out screencap -p > hasil/c_pilih.png
+sleep 60; adb exec-out screencap -p > hasil/d_lama.png
 adb logcat -d | grep -E "E/flutter|I/flutter|chromium.*CONSOLE|AndroidRuntime" | tail -n 80 > hasil/log.txt
 true
