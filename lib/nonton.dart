@@ -3347,7 +3347,6 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
       final plat = _ctrl.platform;
       if (plat is AndroidWebViewController) {
         plat.setMediaPlaybackRequiresUserGesture(false);
-        plat.setDomStorageEnabled(true);
         _izinkanCookiePihakKetiga(_ctrl);
       }
     } catch (_) {}
@@ -4101,7 +4100,6 @@ class _RuangNontonState extends State<RuangNontonPage>
       final plat = c.platform;
       if (plat is AndroidWebViewController) {
         plat.setMediaPlaybackRequiresUserGesture(false);
-        plat.setDomStorageEnabled(true);
         _izinkanCookiePihakKetiga(c);
       }
     } catch (_) {}
@@ -4651,7 +4649,6 @@ class _RuangNontonState extends State<RuangNontonPage>
         final plat = baru.platform;
         if (plat is AndroidWebViewController) {
           plat.setMediaPlaybackRequiresUserGesture(false);
-          plat.setDomStorageEnabled(true);
           _izinkanCookiePihakKetiga(baru);
         }
       } catch (_) {}
@@ -4681,7 +4678,6 @@ class _RuangNontonState extends State<RuangNontonPage>
       final plat = c.platform;
       if (plat is AndroidWebViewController) {
         plat.setMediaPlaybackRequiresUserGesture(false);
-        plat.setDomStorageEnabled(true);
         _izinkanCookiePihakKetiga(c);
       }
     } catch (_) {}
