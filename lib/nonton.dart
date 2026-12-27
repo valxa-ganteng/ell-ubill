@@ -4028,15 +4028,18 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
                     ),
                   ),
                 ),
-              if (_sedangMuat && !_gagalMuat)
-                Center(
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    const _LoaderNadi(ukuran: 64),
-                    const SizedBox(height: 12),
-                    Text('Memuat ${_p.nama}… $_muat%',
-                        style: _gaya(13, FontWeight.w500, _variant)),
-                  ]),
+              if (_sedangMuat && !_gagalMuat) ...[
+                Positioned.fill(
+                  child: ClipRect(
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                      child: Container(
+                          color: Colors.black.withValues(alpha: 0.16)),
+                    ),
+                  ),
                 ),
+                const Center(child: _LoaderNadi(ukuran: 48)),
+              ],
               if (_gagalMuat)
                 Center(
                   child: Container(
