@@ -701,7 +701,7 @@ class _NontonPageState extends State<NontonPage> {
     Navigator.push(
       context,
       MaterialPageRoute(
-          builder: (_) => RuangNontonPage(video: video, fullscreenAwal: true)),
+          builder: (_) => RuangNontonPage(video: video)),
     );
   }
 
@@ -1999,6 +1999,53 @@ const _jsSinkron = r'''
 })();
 ''';
 
+/// Sembunyikan slot iklan feed YouTube (beranda/penelusuran) dan banner
+/// iklan pada pemutar. Ini hanya menyembunyikan wadah iklan tampilan;
+/// iklan video di elemen <video> (pre-roll) tetap diputar apa adanya —
+/// statusnya dilaporkan _jsSinkron (field ad) supaya sinkron menahan
+/// diri selama iklan, dan sentuhan saat iklan diteruskan ke pemutar
+/// asli (tombol Lewati iklan bisa diketuk pengguna).
+const _jsSembunyiIklanFeed = r'''
+(function () {
+  var styleId = 'ell-sembunyi-iklan-yt';
+  function pasang() {
+    if (document.getElementById(styleId)) return;
+    var s = document.createElement('style');
+    s.id = styleId;
+    s.textContent =
+      'ytm-ad-slot-renderer, .ad-slot-renderer { display: none !important; }' +
+      'ytm-rich-item-renderer:has(ytm-ad-slot-renderer) { display: none !important; }' +
+      'ytm-rich-shelf-renderer:has(ytm-ad-slot-renderer) { display: none !important; }' +
+      'ytm-video-with-context-renderer:has(.ad-badge) { display: none !important; }' +
+      'ytm-rich-item-renderer:has(.ad-badge) { display: none !important; }' +
+      '.ytp-ad-overlay-container, .ytp-ad-text-overlay { display: none !important; }';
+    (document.head || document.documentElement).appendChild(s);
+  }
+  function bersih() {
+    try {
+      var calon = document.querySelectorAll('ytm-rich-item-renderer, ytm-video-with-context-renderer, ytm-rich-shelf-renderer');
+      for (var i = 0; i < calon.length; i++) {
+        var el = calon[i];
+        if (el.querySelector('ytm-ad-slot-renderer, .ad-badge, .ad-slot-renderer')) {
+          el.style.display = 'none';
+        }
+      }
+    } catch (e) {}
+  }
+  function jalan() { pasang(); bersih(); }
+  jalan();
+  if (!window.__ellIklanObs) {
+    window.__ellIklanObs = true;
+    var t = null;
+    var obs = new MutationObserver(function () {
+      if (t) clearTimeout(t);
+      t = setTimeout(jalan, 300);
+    });
+    try { obs.observe(document.documentElement, { childList: true, subtree: true }); } catch (e) {}
+  }
+})();
+''';
+
 /// CSS tema lama YouTube - TIDAK lagi disuntik di jelajah maupun ruang
 /// (alur Rave: halaman platform tampil apa adanya). Konstanta ini hanya
 /// arsip; jangan pasang kembali ke halaman platform.
@@ -2436,7 +2483,7 @@ class _PemilihPlatformState extends State<PemilihPlatformPage> {
       context,
       MaterialPageRoute(
           builder: (_) =>
-              RuangNontonPage(video: terakhir, fullscreenAwal: true)),
+              RuangNontonPage(video: terakhir)),
       (r) => r.isFirst,
     );
   }
@@ -2622,7 +2669,7 @@ class _PlatformPageState extends State<_PlatformPage> {
         context,
         MaterialPageRoute(
             builder: (_) =>
-                RuangNontonPage(video: v, fullscreenAwal: true)),
+                RuangNontonPage(video: v)),
         (r) => r.isFirst,
       );
     }
@@ -3113,6 +3160,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
           _urlWebDariJelajah = u;
           if (mounted) setState(() => _muat = 100);
           if (!(_p.id == 'netflix' && u.contains('/login'))) await _ctrl.runJavaScript(_jsSinkron);
+          if (_p.id == 'youtube') await _ctrl.runJavaScript(_jsSembunyiIklanFeed);
           _izinkanCookiePihakKetiga(_ctrl);
           _flushCookie();
           try {
@@ -3244,7 +3292,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
         context,
         MaterialPageRoute(
             builder: (_) => RuangNontonPage(
-                video: v, fullscreenAwal: true, webAwal: _ctrl)),
+                video: v, webAwal: _ctrl)),
       );
     }
   }
@@ -3266,7 +3314,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
         context,
         MaterialPageRoute(
             builder: (_) => RuangNontonPage(
-                video: v, fullscreenAwal: true, webAwal: _ctrl)),
+                video: v, webAwal: _ctrl)),
       );
     }
   }
@@ -3477,16 +3525,15 @@ class _TabYT extends StatelessWidget {
 class RuangNontonPage extends StatefulWidget {
   final _Video? video;
 
-  /// true bila dibuka langsung untuk menonton (dari jelajah/riwayat):
-  /// langsung layar penuh landscape.
-  final bool fullscreenAwal;
+  // Tidak ada fullscreen otomatis: video dibuka inline di ruang,
+  // layar penuh hanya dari tombol pada overlay bila ditekan pengguna.
 
   /// Controller WebView halaman platform yang diadopsi apa adanya (alur
   /// Rave): video yang diketuk di jelajah terus diputar di pemutar yang
   /// sama, tanpa muat ulang. Null bila ruang dibuka langsung.
   final WebViewController? webAwal;
   const RuangNontonPage(
-      {super.key, this.video, this.fullscreenAwal = false, this.webAwal});
+      {super.key, this.video, this.webAwal});
 
   @override
   State<RuangNontonPage> createState() => _RuangNontonState();
@@ -3645,11 +3692,6 @@ class _RuangNontonState extends State<RuangNontonPage>
       } else {
         _siapkanWeb(video!.link);
       }
-    }
-    if (widget.fullscreenAwal && video != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _aturLayarPenuh(true);
-      });
     }
     if (_modeYt || _modeNf) _wakelock(true);
     _mulaiSinkron();
@@ -4162,6 +4204,18 @@ class _RuangNontonState extends State<RuangNontonPage>
         _nfBisu = m['muted'] == true;
         final errVideo = (m['videoError'] as num?)?.toInt() ?? 0;
         if (errVideo != 0 && _urlWeb.contains('/watch/')) _gagalNf = true;
+        final midDariUrl = _idNetfDariLink(url);
+        if (midDariUrl != null &&
+            midDariUrl.isNotEmpty &&
+            midDariUrl != _videoIdNf) {
+          _videoIdNf = midDariUrl;
+          final vv = video;
+          if (vv != null) {
+            video = vv.salin(
+                id: midDariUrl,
+                link: 'https://www.netflix.com/watch/$midDariUrl');
+          }
+        }
       }
     });
     if (DateTime.now().isBefore(_remoteSampai)) return;
@@ -4182,6 +4236,18 @@ class _RuangNontonState extends State<RuangNontonPage>
       _posisiDb = pos;
       putar = main;
     });
+    // Adopsi video dari pasangan bila mode lokal belum cocok: ruang
+    // dibuka kosong, atau pasangan pindah platform (YouTube <-> Netflix).
+    final platStatus = (d['platform'] ?? '').toString();
+    final mediaStatus = (d['mediaId'] ?? d['videoId'] ?? '').toString();
+    if (mediaStatus.isNotEmpty && platStatus == 'netflix' && !_modeNf) {
+      _adopsiVideoStatus(d, 'netflix', mediaStatus, pos);
+      return;
+    }
+    if (mediaStatus.isNotEmpty && platStatus == 'youtube' && !_modeYt) {
+      _adopsiVideoStatus(d, 'youtube', mediaStatus, pos);
+      return;
+    }
     if (_modeYt) {
       _terimaStatusYt(d, main, buf, pos);
       return;
@@ -4326,6 +4392,7 @@ class _RuangNontonState extends State<RuangNontonPage>
         if (mounted) setState(() => _webMuat = 100);
         if (!(_platId == 'netflix' && u.contains('/login'))) {
           await c.runJavaScript(_jsSinkron);
+          if (_modeYt) await c.runJavaScript(_jsSembunyiIklanFeed);
         }
         _izinkanCookiePihakKetiga(c);
         _flushCookie();
@@ -4703,6 +4770,47 @@ class _RuangNontonState extends State<RuangNontonPage>
     return target;
   }
 
+  /// Adopsi video YouTube/Netflix dari status pasangan saat mode lokal
+  /// belum cocok (ruang dibuka kosong atau pindah platform): samakan
+  /// id/platform lokal, muat URL watch asli, dan seek ke posisi pasangan
+  /// lewat _seekAwal begitu halaman selesai dimuat.
+  void _adopsiVideoStatus(
+      Map<String, dynamic> d, String plat, String mediaId, double pos) {
+    final url = plat == 'netflix'
+        ? 'https://www.netflix.com/watch/$mediaId'
+        : 'https://www.youtube.com/watch?v=$mediaId';
+    final judulStatus = (d['title'] ?? '').toString();
+    setState(() {
+      _platId = plat;
+      browserAktif = true;
+      if (plat == 'netflix') {
+        _videoIdNf = mediaId;
+        _videoIdYt = '';
+      } else {
+        _videoIdYt = mediaId;
+        _videoIdNf = '';
+      }
+      final lama = video;
+      video = _Video(
+        id: mediaId,
+        judul: judulStatus.isNotEmpty
+            ? (plat == 'youtube' ? _judulBersihYt(judulStatus) : judulStatus)
+            : _namaDariId(plat),
+        platform: _namaDariId(plat),
+        link: url,
+        thumb: plat == 'youtube'
+            ? 'https://i.ytimg.com/vi/$mediaId/hqdefault.jpg'
+            : (lama?.thumb ?? ''),
+      );
+    });
+    _remoteSampai = DateTime.now().add(const Duration(milliseconds: 900));
+    _seekAwal = _kompensasiPosisiMentah(pos, d['updatedAt']);
+    _sudahSeekAwal = false;
+    if (plat == 'youtube') _ytPos = _seekAwal;
+    _adopsiAtauMuat(url);
+    _wakelock(true);
+  }
+
   /// Terapkan status ruang dari pasangan ke pemutar YouTube native:
   /// ganti video lewat URL watch asli, play/pause/rate lewat __ellCtrl,
   /// tahan saat pasangan buffering, dan seek hanya bila meleset > 2 detik.
@@ -4780,6 +4888,8 @@ class _RuangNontonState extends State<RuangNontonPage>
       _videoIdNf = midBaru;
       final urlBaru = 'https://www.netflix.com/watch/$midBaru';
       _urlWeb = urlBaru;
+      _seekAwal = _kompensasiPosisiMentah(pos, d['updatedAt']);
+      _sudahSeekAwal = false;
       tandaiRemote();
       _web!.loadRequest(Uri.parse(urlBaru));
       final v = video;
@@ -5710,6 +5820,10 @@ class _RuangNontonState extends State<RuangNontonPage>
 
   Widget _playerYtArea({required bool penuh}) {
     final c = _web;
+    // Saat iklan YouTube tampil (tombol Lewati iklan ada di pemutar
+    // asli) atau halaman login Netflix, sentuhan harus sampai ke
+    // WebView — lapisan penangkap ketukan dan overlay dimatikan.
+    final lolosSentuh = _ytIklan || (_gagalNf && _urlWeb.contains('/login'));
     return ColoredBox(
       color: Colors.black,
       child: Stack(fit: StackFit.expand, children: [
@@ -5724,7 +5838,8 @@ class _RuangNontonState extends State<RuangNontonPage>
                   color: Colors.white70, strokeWidth: 2),
             ),
           ),
-        LayoutBuilder(
+        if (!lolosSentuh)
+          LayoutBuilder(
           builder: (ctx, cons) => GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: _ketukPlayer,
@@ -5752,23 +5867,49 @@ class _RuangNontonState extends State<RuangNontonPage>
           ),
         if ((!_pSiap || _pBuffer || _webMuat < 100) &&
             !_gagalNf &&
-            !_gagalMuatWeb)
+            !_gagalMuatWeb &&
+            !_ytIklan)
           const Center(child: _LoaderNadi()),
         if (_modeYt && _gagalMuatWeb) _kartuGagalVideo(),
-        if (!_modeYt && _gagalNf)
+        if (!_modeYt && _gagalNf && _urlWeb.contains('/login'))
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: Container(
+              color: Colors.black.withValues(alpha: 0.88),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              child: Row(children: [
+                const Expanded(
+                  child: Text(
+                    'Belum masuk Netflix. Masuk di halaman ini, lalu tekan Muat ulang.',
+                    style: TextStyle(color: Colors.white70, fontSize: 11),
+                  ),
+                ),
+                TextButton(
+                  onPressed: _tampilkanUlangMedia,
+                  child: const Text('Muat ulang'),
+                ),
+                TextButton(
+                  onPressed: () =>
+                      _bukaDiBrowser(context, 'https://www.netflix.com'),
+                  child: const Text('Browser'),
+                ),
+              ]),
+            ),
+          ),
+        if (!_modeYt && _gagalNf && !_urlWeb.contains('/login'))
           Container(
             color: Colors.black.withValues(alpha: 0.9),
             child: Center(
               child: Padding(
                 padding: const EdgeInsets.all(20),
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Text(
-                      _urlWeb.contains('/login')
-                          ? 'Kamu belum masuk ke Netflix. Masuk dulu, lalu buka video ini lagi.'
-                          : 'Netflix tidak bisa diputar di sini. Buka di aplikasi Netflix untuk menonton.',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.white70, fontSize: 13),
-                    ),
+                  const Text(
+                    'Netflix tidak bisa diputar di sini. Buka di aplikasi Netflix untuk menonton.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.white70, fontSize: 13),
+                  ),
                   const SizedBox(height: 14),
                   Row(mainAxisSize: MainAxisSize.min, children: [
                     OutlinedButton(
@@ -5777,31 +5918,18 @@ class _RuangNontonState extends State<RuangNontonPage>
                     ),
                     const SizedBox(width: 10),
                     FilledButton(
-                        onPressed: () {
-                          if (_urlWeb.contains('/login')) {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => HalamanPlatformWeb(
-                                    platform: _semuaPlatform.firstWhere(
-                                        (pp) => pp.id == 'netflix')),
-                              ),
-                            );
-                          } else {
-                            final u = _urlPlayer;
-                            if (u.isNotEmpty) _bukaDiBrowser(context, u);
-                          }
-                        },
-                        child: Text(_urlWeb.contains('/login')
-                            ? 'Masuk ke Netflix'
-                            : 'Buka di aplikasi Netflix'),
-                      ),
+                      onPressed: () {
+                        final u = _urlPlayer;
+                        if (u.isNotEmpty) _bukaDiBrowser(context, u);
+                      },
+                      child: const Text('Buka di aplikasi Netflix'),
+                    ),
                   ]),
                 ]),
               ),
             ),
           ),
-        if (_overlayTampil) _overlayPlayerYt(penuh),
+        if (_overlayTampil && !lolosSentuh) _overlayPlayerYt(penuh),
         if (_rendererSiap)
           Positioned(
             right: 2,
@@ -7949,7 +8077,7 @@ class _ProfilNontonState extends State<ProfilNontonPage> {
       context,
       MaterialPageRoute(
           builder: (_) =>
-              RuangNontonPage(video: v, fullscreenAwal: true)),
+              RuangNontonPage(video: v)),
       (r) => r.isFirst,
     );
   }
