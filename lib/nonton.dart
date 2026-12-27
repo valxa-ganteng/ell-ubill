@@ -3682,15 +3682,27 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
   Future<void> _batasMuatLewat() async {
     if (!mounted || !_sedangMuat) return;
     var selesai = _muat >= 100;
+    var feedKosong = false;
     if (!selesai) {
       try {
+        final jsBatas = _p.id == 'youtube'
+            ? "(function(){var l=document.querySelectorAll('ytm-rich-item-renderer, ytm-video-with-context-renderer, ytm-item-section-renderer, ytd-rich-item-renderer, ytd-video-renderer');var n=0;for(var i=0;i<l.length;i++){if(l[i].offsetHeight>0)n++;}return document.readyState+':'+n+':'+l.length+':'+(document.body?document.body.children.length:0);})()"
+            : "document.readyState + ':' + (document.body ? document.body.children.length : 0)";
         final r = await _ctrl
-            .runJavaScriptReturningResult(
-                "document.readyState + ':' + (document.body ? document.body.children.length : 0)")
+            .runJavaScriptReturningResult(jsBatas)
             .timeout(const Duration(seconds: 3));
         final t = r.toString().replaceAll('"', '');
-        selesai = t.startsWith('complete:') &&
-            (int.tryParse(t.split(':').last) ?? 0) > 3;
+        final bagian = t.split(':');
+        final anak = int.tryParse(bagian.last) ?? 0;
+        final lengkap =
+            bagian.isNotEmpty && bagian[0] == 'complete' && anak > 3;
+        final itemTerlihat =
+            bagian.length > 1 ? (int.tryParse(bagian[1]) ?? 0) : 0;
+        selesai = lengkap || (_p.id == 'youtube' && itemTerlihat > 0);
+        feedKosong = _p.id == 'youtube' &&
+            bagian.length > 3 &&
+            itemTerlihat == 0 &&
+            lengkap;
       } catch (_) {}
     }
     if (!mounted) return;
@@ -3705,7 +3717,9 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
       return;
     }
     _sedangMuat = false;
-    _timerCekKonten?.cancel();
+    if (!feedKosong) {
+      _timerCekKonten?.cancel();
+    }
     setState(() {
       if (selesai) {
         _muat = 100;
@@ -3785,12 +3799,12 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
             Uri.parse('https://www.youtube.com/feed/trending'));
         return;
       }
-      if (selesai && _url.contains('www.youtube.com')) {
+      if (selesai &&
+          (_url.contains('www.youtube.com') || items > 0)) {
         _timerCekKonten?.cancel();
       }
       if (_p.id == 'youtube' &&
           _url.contains('m.youtube.com') &&
-          !_sedangMuat &&
           items == 0 &&
           bag.length > 2 &&
           bag[2] == '0' &&
@@ -3812,7 +3826,6 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
       }
       if (_p.id == 'youtube' &&
           _url.contains('m.youtube.com') &&
-          !_sedangMuat &&
           items == 0 &&
           bag.isNotEmpty &&
           bag[0] == 'complete' &&
@@ -3827,7 +3840,6 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
       }
       if (_p.id == 'youtube' &&
           _url.contains('m.youtube.com') &&
-          !_sedangMuat &&
           items == 0 &&
           bag.isNotEmpty &&
           bag[0] == 'complete' &&
