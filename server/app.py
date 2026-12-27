@@ -188,44 +188,61 @@ def fetch_feed(q=None):
 
     if kunci:
         sumber = [f"ytsearch9:{q.strip()}"]
+        cadangan = []
     else:
+        # Sumber grafik resmi tanpa login (pola daftar sumber
+        # Rave) lebih dulu; pencarian judul hanya cadangan bila
+        # grafik tidak mengembalikan entri dari IP server.
         sumber = [
+            "https://charts.youtube.com/charts/TrendingVideos/RightNow",
+            "https://www.youtube.com/feed/trending",
+            "https://www.youtube.com/gaming/trending",
+            "https://music.youtube.com/",
+        ]
+        cadangan = [
             "ytsearch8:musik viral terbaru",
             "ytsearch8:dj viral terbaru",
             "ytsearch8:video viral hari ini",
         ]
-    per = []
-    for src in sumber:
-        opts = {
-            "quiet": True,
-            "no_warnings": True,
-            "skip_download": True,
-            "extract_flat": True,
-            "noplaylist": True,
-            "playlistend": 8,
-            "socket_timeout": 15,
-        }
-        try:
-            with YoutubeDL(opts) as ydl:
-                info = ydl.extract_info(src, download=False)
-        except Exception:
-            continue
-        rows = []
-        for e in (info or {}).get("entries") or []:
-            if not e:
+
+    def _ambil(daftar):
+        hasil = []
+        for src in daftar:
+            opts = {
+                "quiet": True,
+                "no_warnings": True,
+                "skip_download": True,
+                "extract_flat": True,
+                "noplaylist": True,
+                "playlistend": 8,
+                "socket_timeout": 15,
+            }
+            try:
+                with YoutubeDL(opts) as ydl:
+                    info = ydl.extract_info(src, download=False)
+            except Exception:
                 continue
-            vid = e.get("id") or ""
-            if not VIDEO_ID_RE.match(vid):
-                continue
-            rows.append({
-                "id": vid,
-                "title": e.get("title") or "Tanpa judul",
-                "channel": e.get("channel") or e.get("uploader") or "",
-                "views": e.get("view_count") or 0,
-                "durasi": _fmt_durasi(e.get("duration")),
-                "thumb": f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg",
-            })
-        per.append(rows)
+            rows = []
+            for e in (info or {}).get("entries") or []:
+                if not e:
+                    continue
+                vid = e.get("id") or ""
+                if not VIDEO_ID_RE.match(vid):
+                    continue
+                rows.append({
+                    "id": vid,
+                    "title": e.get("title") or "Tanpa judul",
+                    "channel": e.get("channel") or e.get("uploader") or "",
+                    "views": e.get("view_count") or 0,
+                    "durasi": _fmt_durasi(e.get("duration")),
+                    "thumb": f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg",
+                })
+            hasil.append(rows)
+        return hasil
+
+    per = _ambil(sumber)
+    if not kunci and sum(len(r) for r in per) < 6:
+        per += _ambil(cadangan)
     out = []
     seen = set()
     idx = 0

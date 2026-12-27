@@ -3575,7 +3575,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
           _izinkanCookiePihakKetiga(_ctrl);
           if (_p.id == 'youtube' && u.contains('m.youtube.com'))
             _ctrl.runJavaScript(_jsTemaYoutube);
-          if (_p.id == 'youtube' && u.contains('www.youtube.com'))
+          if (_p.id == 'youtube' && (u.contains('www.youtube.com') || u.contains('charts.youtube.com')))
             _ctrl.runJavaScript(_jsTemaGelapDesktop);
           if (_p.id == 'web') _alamatCtrl.text = u;
           if (mounted) {
@@ -3605,7 +3605,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
           if (!(_p.id == 'netflix' && u.contains('/login'))) await _ctrl.runJavaScript(_jsSinkron);
           if (_p.id == 'youtube' && u.contains('m.youtube.com'))
             await _ctrl.runJavaScript(_jsTemaYoutube);
-          if (_p.id == 'youtube' && u.contains('www.youtube.com'))
+          if (_p.id == 'youtube' && (u.contains('www.youtube.com') || u.contains('charts.youtube.com')))
             await _ctrl.runJavaScript(_jsTemaGelapDesktop);
           if (_p.id == 'youtube' && u.contains('m.youtube.com'))
             await _ctrl.runJavaScript(_jsSembunyiIklanFeed);
@@ -3622,7 +3622,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
           final u = chg.url ?? '';
           _url = u;
           _urlWebDariJelajah = u;
-          if (_p.id == 'youtube' && u.contains('www.youtube.com'))
+          if (_p.id == 'youtube' && (u.contains('www.youtube.com') || u.contains('charts.youtube.com')))
             _ctrl.runJavaScript(_jsTemaGelapDesktop);
           if (_p.id == 'web') _alamatCtrl.text = u;
           if (mounted) {
@@ -3742,7 +3742,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
     if (!selesai) {
       try {
         final jsBatas = _p.id == 'youtube'
-            ? "(function(){var l=document.querySelectorAll('ytm-rich-item-renderer, ytm-video-with-context-renderer, ytm-item-section-renderer, ytd-rich-item-renderer, ytd-video-renderer');var n=0;for(var i=0;i<l.length;i++){if(l[i].offsetHeight>0)n++;}return document.readyState+':'+n+':'+l.length+':'+(document.body?document.body.children.length:0);})()"
+            ? "(function(){var l=document.querySelectorAll('ytm-rich-item-renderer, ytm-video-with-context-renderer, ytm-item-section-renderer, ytd-rich-item-renderer, ytd-video-renderer, ytd-grid-video-renderer');var n=0;for(var i=0;i<l.length;i++){if(l[i].offsetHeight>0)n++;}return document.readyState+':'+n+':'+l.length+':'+(document.body?document.body.children.length:0);})()"
             : "document.readyState + ':' + (document.body ? document.body.children.length : 0)";
         final r = await _ctrl
             .runJavaScriptReturningResult(jsBatas)
@@ -4058,7 +4058,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
     var selesai = false;
     try {
       final js = _p.id == 'youtube'
-          ? "(function(){var l=document.querySelectorAll('ytm-rich-item-renderer, ytm-video-with-context-renderer, ytm-item-section-renderer, ytd-rich-item-renderer, ytd-video-renderer');var n=0;for(var i=0;i<l.length;i++){if(l[i].offsetHeight>0)n++;}return document.readyState+':'+n+':'+l.length+':'+(document.body?document.body.children.length:0);})()"
+          ? "(function(){var l=document.querySelectorAll('ytm-rich-item-renderer, ytm-video-with-context-renderer, ytm-item-section-renderer, ytd-rich-item-renderer, ytd-video-renderer, ytd-grid-video-renderer');var n=0;for(var i=0;i<l.length;i++){if(l[i].offsetHeight>0)n++;}return document.readyState+':'+n+':'+l.length+':'+(document.body?document.body.children.length:0);})()"
           : "document.readyState + ':0:0:' + (document.body ? document.body.children.length : 0)";
       final r = await _ctrl
           .runJavaScriptReturningResult(js)
@@ -4074,7 +4074,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
         setState(() => _feedKosongMentok = false);
       }
       if (_p.id == 'youtube' &&
-          _url.contains('www.youtube.com') &&
+          (_url.contains('www.youtube.com') || _url.contains('charts.youtube.com')) &&
           items == 0 &&
           bag.isNotEmpty &&
           bag[0] == 'complete' &&
@@ -4094,7 +4094,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
         }
       }
       if (_p.id == 'youtube' &&
-          _url.contains('www.youtube.com') &&
+          (_url.contains('www.youtube.com') || _url.contains('charts.youtube.com')) &&
           items == 0 &&
           bag.isNotEmpty &&
           bag[0] == 'complete' &&
@@ -4103,17 +4103,19 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
           !_sudahTrending &&
           ((Uri.tryParse(_url)?.path ?? '').isEmpty ||
               (Uri.tryParse(_url)?.path ?? '') == '/')) {
-        // Muat ulang pun tetap kosong. Halaman Trending sudah
-        // dihapus YouTube (2025) dan berujung ke beranda kosong
-        // yang sama, jadi langsung tampilkan panel feed native
-        // berisi daftar video asli dari server.
+        // Muat ulang pun tetap kosong: coba sumber grafik
+        // resmi ala Rave (Charts TrendingVideos RightNow,
+        // bisa dibuka tanpa login) sekali. Panel feed native
+        // tetap penyelamat terakhir bila ini pun kosong.
         _sudahTrending = true;
-        setState(() => _feedKosongMentok = true);
-        _muatFeedNative();
+        _tandaiMuatBaru();
+        _sudahTrending = true;
+        _ctrl.loadRequest(Uri.parse(
+            'https://charts.youtube.com/charts/TrendingVideos/RightNow'));
         return;
       }
       if (_p.id == 'youtube' &&
-          _url.contains('www.youtube.com') &&
+          (_url.contains('www.youtube.com') || _url.contains('charts.youtube.com')) &&
           items == 0 &&
           bag.isNotEmpty &&
           bag[0] == 'complete' &&
@@ -4127,7 +4129,7 @@ class _HalamanPlatformWebState extends State<HalamanPlatformWeb>
         _muatFeedNative();
       }
       if (selesai &&
-          (_url.contains('www.youtube.com') || items > 0)) {
+          ((_url.contains('www.youtube.com') || _url.contains('charts.youtube.com')) || items > 0)) {
         _timerCekKonten?.cancel();
       }
       if (_p.id == 'youtube' &&
