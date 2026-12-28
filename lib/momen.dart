@@ -6,9 +6,9 @@ import 'package:url_launcher/url_launcher.dart';
 import 'bagikan.dart';
 import 'wishlist.dart';
 
-const _abu = Color(0xFFF6F6F6);
-const _ungu = Color(0xFF8E6BFF);
-const _hitam = Color(0xFF111827);
+const _abu = Color(0xFFF1E6D2);
+const _ungu = Color(0xFFC1664B);
+const _hitam = Color(0xFF40302A);
 const _bulan = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
 const _tanya = [
@@ -398,10 +398,10 @@ class _MomenState extends State<MomenPage> {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(40),
         gradient: const LinearGradient(
-            colors: [Color(0xFFFF8FC7), Color(0xFF8E6BFF), Color(0xFF6EC6FF)]),
+            colors: [Color(0xFFE8A07D), Color(0xFFC1664B), Color(0xFFD9A03F)]),
       ),
       child: Material(
-        color: Colors.white,
+        color: const Color(0xFFFFFBF0),
         borderRadius: BorderRadius.circular(38),
         child: InkWell(
           borderRadius: BorderRadius.circular(38),

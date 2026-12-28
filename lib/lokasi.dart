@@ -12,11 +12,14 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:network_info_plus/network_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_database/firebase_database.dart';
 import 'lapisan.dart';
 import 'tempat.dart';
 
-const _abu = Color(0xFFF6F6F6);
-const _hitam = Color(0xFF111827);
+const _abu = Color(0xFFF1E6D2);
+const _hitam = Color(0xFF40302A);
 const _bulan = [
   'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
   'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'
@@ -41,6 +44,88 @@ Map<String, dynamic> _bacaMap(String? raw) {
     return v is Map ? Map<String, dynamic>.from(v) : {};
   } catch (_) {
     return {};
+  }
+}
+
+// ------------------------------------------------------------- Sinkron peta
+// Posisi berdua dibagi lewat Realtime Database di
+// locations/{roomId}/{uid} supaya peta di Tab Kita dan halaman Lokasi
+// sama-sama menampilkan titik pasangan secara live. roomId sama dengan
+// ruang nobar (dari nama berdua di Tab Profil).
+
+/// ID ruang bersama dari nama berdua.
+String idRuangBerdua(String a, String b) {
+  String bersih(String s) =>
+      s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+  final aa = bersih(a);
+  final bb = bersih(b);
+  return '${aa.isEmpty ? 'ell' : aa}-${bb.isEmpty ? 'ubill' : bb}-berdua';
+}
+
+String uidFirebaseLokal() {
+  try {
+    if (Firebase.apps.isEmpty) return '';
+    return FirebaseAuth.instance.currentUser?.uid ?? '';
+  } catch (_) {
+    return '';
+  }
+}
+
+/// Kirim posisi sendiri ke database bersama (pemanggil membatasi throttle).
+Future<void> kirimPosisiIkatan(
+    String roomId, double lat, double lng, String nama) async {
+  try {
+    if (Firebase.apps.isEmpty) return;
+    final uid = uidFirebaseLokal();
+    if (uid.isEmpty || roomId.isEmpty) return;
+    await FirebaseDatabase.instance.ref('locations/$roomId/$uid').set({
+      'lat': lat,
+      'lng': lng,
+      'nama': nama,
+      'ts': ServerValue.timestamp,
+    });
+  } catch (_) {}
+}
+
+/// Hapus posisi sendiri (dipakai saat membagikan lokasi dimatikan).
+Future<void> hapusPosisiIkatan(String roomId) async {
+  try {
+    if (Firebase.apps.isEmpty) return;
+    final uid = uidFirebaseLokal();
+    if (uid.isEmpty || roomId.isEmpty) return;
+    await FirebaseDatabase.instance.ref('locations/$roomId/$uid').remove();
+  } catch (_) {}
+}
+
+/// Dengar posisi pasangan di ruang yang sama. Null bila Firebase belum siap.
+StreamSubscription<DatabaseEvent>? dengarPosisiPasangan(
+  String roomId,
+  void Function(double lat, double lng, String nama, int ts) onPasangan,
+) {
+  try {
+    if (Firebase.apps.isEmpty || roomId.isEmpty) return null;
+    final uidKu = uidFirebaseLokal();
+    return FirebaseDatabase.instance
+        .ref('locations/$roomId')
+        .onValue
+        .listen((ev) {
+      final v = ev.snapshot.value;
+      if (v is! Map) return;
+      v.forEach((k, val) {
+        if (k.toString() == uidKu || val is! Map) return;
+        final lat = (val['lat'] as num?)?.toDouble();
+        final lng = (val['lng'] as num?)?.toDouble();
+        if (lat == null || lng == null) return;
+        onPasangan(
+          lat,
+          lng,
+          (val['nama'] ?? '').toString(),
+          (val['ts'] as num?)?.toInt() ?? 0,
+        );
+      });
+    }, onError: (_) {});
+  } catch (_) {
+    return null;
   }
 }
 
@@ -88,6 +173,11 @@ class _LokasiState extends State<LokasiPage>
   StreamSubscription<ServiceStatus>? aliranGps;
 
   StreamSubscription<Position>? aliran;
+  StreamSubscription<DatabaseEvent>? _langgananPasangan;
+  LatLng? _posisiPasangan;
+  String _namaPasanganLokasi = '';
+  String _roomIdLokasi = '';
+  DateTime _terakhirKirimPosisi = DateTime.fromMillisecondsSinceEpoch(0);
   StreamSubscription<BatteryState>? aliranBaterai;
   StreamSubscription<List<ConnectivityResult>>? aliranSinyal;
   Timer? detak;
@@ -103,6 +193,7 @@ class _LokasiState extends State<LokasiPage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     aliran?.cancel();
+    _langgananPasangan?.cancel();
     aliranBaterai?.cancel();
     aliranSinyal?.cancel();
     aliranGps?.cancel();
@@ -141,6 +232,19 @@ class _LokasiState extends State<LokasiPage>
       if (lat != null && lng != null) {
         kamera.value = CameraPosition(target: LatLng(lat, lng), zoom: 16.5);
       }
+    });
+    _roomIdLokasi = idRuangBerdua(
+      (profil['a_nama'] ?? '').toString(),
+      (profil['p_nama'] ?? '').toString(),
+    );
+    _langgananPasangan?.cancel();
+    _langgananPasangan =
+        dengarPosisiPasangan(_roomIdLokasi, (lat, lng, nama, ts) {
+      if (!mounted) return;
+      setState(() {
+        _posisiPasangan = LatLng(lat, lng);
+        _namaPasanganLokasi = nama;
+      });
     });
     aliranBaterai =
         Battery().onBatteryStateChanged.listen((_) => cekHp(), onError: (_) {});
@@ -335,6 +439,16 @@ class _LokasiState extends State<LokasiPage>
     final t = LatLng(p.latitude, p.longitude);
     prefs?.setDouble('lat', p.latitude);
     prefs?.setDouble('lng', p.longitude);
+    final kiniPos = DateTime.now();
+    if (kiniPos.difference(_terakhirKirimPosisi).inSeconds >= 8) {
+      _terakhirKirimPosisi = kiniPos;
+      kirimPosisiIkatan(
+        _roomIdLokasi,
+        p.latitude,
+        p.longitude,
+        (profil['a_nama'] ?? '').toString(),
+      );
+    }
     if (ikut) {
       map?.animateCamera(CameraUpdate.newLatLngZoom(
           t, pertama ? 16.5 : kamera.value.zoom));
@@ -1377,6 +1491,7 @@ class _LokasiState extends State<LokasiPage>
         final badan = ukuran.maxHeight;
         final jarakBawah = badan * 0.45;
         return Stack(children: [
+          const Positioned.fill(child: LatarHangat()),
           Listener(
             onPointerMove: (e) {
               if (e.delta.distance > 1) ikut = false;
@@ -1410,6 +1525,17 @@ class _LokasiState extends State<LokasiPage>
                     icon: ikonAku!,
                     anchor: const Offset(0.5, 0.5),
                     consumeTapEvents: true,
+                  ),
+                if (_posisiPasangan != null)
+                  Marker(
+                    markerId: const MarkerId('pasangan'),
+                    position: _posisiPasangan!,
+                    icon: BitmapDescriptor.defaultMarkerWithHue(
+                        BitmapDescriptor.hueAzure),
+                    infoWindow: InfoWindow(
+                        title: _namaPasanganLokasi.isEmpty
+                            ? 'Pasangan'
+                            : _namaPasanganLokasi),
                   ),
               },
               circles: {

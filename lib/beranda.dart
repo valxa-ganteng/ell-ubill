@@ -10,6 +10,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'ikon.dart' hide ungu;
 import 'lapisan.dart';
 import 'setelan.dart';
+import 'lokasi.dart';
+import 'package:firebase_database/firebase_database.dart';
 
 const _gayaPeta = '''
 [
@@ -73,6 +75,12 @@ class _BerandaState extends State<BerandaPage> with TickerProviderStateMixin {
   bool satelit = false, tampilKecepatan = true, tampilStatus = true;
   String animasi = '';
   String foto = '';
+  String namaAku = '';
+  StreamSubscription<DatabaseEvent>? _langgananPasangan;
+  LatLng? _posisiPasangan;
+  BitmapDescriptor? _ikonPasangan;
+  String _roomIdKita = '';
+  DateTime _terakhirKirimKita = DateTime.fromMillisecondsSinceEpoch(0);
   Offset? letak; // posisi penanda di layar, dari peta langsung
   bool bergeser = false;
   BitmapDescriptor? ikonAku;
@@ -94,6 +102,7 @@ class _BerandaState extends State<BerandaPage> with TickerProviderStateMixin {
   @override
   void dispose() {
     aliran?.cancel();
+    _langgananPasangan?.cancel();
     gerak.dispose();
     denyut.dispose();
     panel.dispose();
@@ -108,6 +117,7 @@ class _BerandaState extends State<BerandaPage> with TickerProviderStateMixin {
     final lat = p.getDouble('lat'), lng = p.getDouble('lng');
     setState(() {
       prefs = p;
+      namaAku = (profil['a_nama'] ?? '').toString();
       final fotoBaru = (profil['a_foto'] ?? '').toString();
       if (fotoBaru != foto) {
         foto = fotoBaru;
@@ -124,6 +134,17 @@ class _BerandaState extends State<BerandaPage> with TickerProviderStateMixin {
       tampilStatus = p.getBool('tampilStatus') ?? true;
       animasi = p.getString('animasi') ?? '';
       aktif = p.getBool('bagiLokasi') ?? false;
+    });
+    _roomIdKita = idRuangBerdua(
+      (profil['a_nama'] ?? '').toString(),
+      (profil['p_nama'] ?? '').toString(),
+    );
+    _langgananPasangan?.cancel();
+    _langgananPasangan =
+        dengarPosisiPasangan(_roomIdKita, (lat, lng, nama, ts) {
+      if (!mounted) return;
+      setState(() => _posisiPasangan = LatLng(lat, lng));
+      _buatIkonPasangan(nama);
     });
     if (animasi.isNotEmpty) gerak.repeat();
     if (ikonAku == null) buatIkon();
@@ -159,7 +180,7 @@ class _BerandaState extends State<BerandaPage> with TickerProviderStateMixin {
       const pusat = Offset(ukuran / 2, ukuran / 2);
       final dalam = Rect.fromCircle(center: pusat, radius: ukuran / 2 - 3);
       canvas.drawCircle(pusat, ukuran / 2, Paint()..color = Colors.white);
-      canvas.drawOval(dalam, Paint()..color = const Color(0xFFF6F6F6));
+      canvas.drawOval(dalam, Paint()..color = const Color(0xFFF1E6D2));
 
       ui.Image? gambar;
       if (foto.isNotEmpty && File(foto).existsSync()) {
@@ -199,6 +220,44 @@ class _BerandaState extends State<BerandaPage> with TickerProviderStateMixin {
       final s = await m.getScreenCoordinate(p);
       if (!mounted) return;
       setState(() => letak = Offset(s.x / skala, s.y / skala));
+    } catch (_) {}
+  }
+
+  /// Ikon penanda pasangan: lingkaran rose berisi huruf pertama namanya.
+  Future<void> _buatIkonPasangan(String nama) async {
+    if (_ikonPasangan != null) return;
+    try {
+      final dpr = View.of(context).devicePixelRatio;
+      const ukuran = 56.0;
+      final sisi = (ukuran * dpr).round();
+      final rekam = ui.PictureRecorder();
+      final canvas = Canvas(rekam);
+      canvas.scale(dpr);
+      const pusat = Offset(ukuran / 2, ukuran / 2);
+      canvas.drawCircle(pusat, ukuran / 2, Paint()..color = Colors.white);
+      canvas.drawCircle(pusat, ukuran / 2 - 3,
+          Paint()..color = const Color(0xFFC1664B));
+      final huruf =
+          nama.trim().isEmpty ? 'P' : nama.trim()[0].toUpperCase();
+      final tp = TextPainter(
+        text: TextSpan(
+          text: huruf,
+          style: const TextStyle(
+              color: Colors.white,
+              fontSize: 26,
+              fontWeight: FontWeight.w800),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, pusat - Offset(tp.width / 2, tp.height / 2));
+      final gambarJadi = await rekam.endRecording().toImage(sisi, sisi);
+      final bytes =
+          await gambarJadi.toByteData(format: ui.ImageByteFormat.png);
+      if (!mounted || bytes == null) return;
+      setState(() => _ikonPasangan = BitmapDescriptor.bytes(
+          bytes.buffer.asUint8List(),
+          width: ukuran,
+          height: ukuran));
     } catch (_) {}
   }
 
@@ -248,6 +307,11 @@ class _BerandaState extends State<BerandaPage> with TickerProviderStateMixin {
         letakkan();
         prefs?.setDouble('lat', p.latitude);
         prefs?.setDouble('lng', p.longitude);
+        final kiniKita = DateTime.now();
+        if (kiniKita.difference(_terakhirKirimKita).inSeconds >= 8) {
+          _terakhirKirimKita = kiniKita;
+          kirimPosisiIkatan(_roomIdKita, p.latitude, p.longitude, namaAku);
+        }
         if (ikut) {
           map?.animateCamera(CameraUpdate.newLatLngZoom(
               titik, pertama ? 17 : kamera.value.zoom));
@@ -263,6 +327,7 @@ class _BerandaState extends State<BerandaPage> with TickerProviderStateMixin {
   void matikan() {
     aliran?.cancel();
     aliran = null;
+    hapusPosisiIkatan(_roomIdKita);
     prefs?.setBool('bagiLokasi', false);
     setState(() {
       aktif = false;
@@ -406,7 +471,7 @@ class _BerandaState extends State<BerandaPage> with TickerProviderStateMixin {
         height: 56,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: const Color(0xFFF6F6F6),
+          color: const Color(0xFFF1E6D2),
           border: Border.all(color: Colors.white, width: 3),
           boxShadow: const [
             BoxShadow(color: Colors.black38, blurRadius: 6)
@@ -522,6 +587,7 @@ class _BerandaState extends State<BerandaPage> with TickerProviderStateMixin {
       final kecil = 28 / ukuran.maxHeight;
       final jarakBawah = ukuran.maxHeight * 0.3;
       return Stack(children: [
+        const Positioned.fill(child: LatarHangat()),
         Listener(
           onPointerMove: (e) {
             if (e.delta.distance > 1) ikut = false;
@@ -566,6 +632,14 @@ class _BerandaState extends State<BerandaPage> with TickerProviderStateMixin {
                   icon: ikonAku!,
                   anchor: const Offset(0.5, 0.5),
                   consumeTapEvents: true,
+                ),
+              if (_posisiPasangan != null && _ikonPasangan != null)
+                Marker(
+                  markerId: const MarkerId('pasangan'),
+                  position: _posisiPasangan!,
+                  icon: _ikonPasangan!,
+                  anchor: const Offset(0.5, 0.5),
+                  infoWindow: const InfoWindow(title: 'Pasangan'),
                 ),
             },
           ),

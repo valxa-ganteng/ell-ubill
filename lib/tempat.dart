@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'lapisan.dart';
 
-const _abu = Color(0xFFF6F6F8);
+const _abu = Color(0xFFF1E6D2);
 const _gaya = '''
 [
  {"featureType":"landscape","elementType":"geometry","stylers":[{"color":"#f4f5f7"}]},

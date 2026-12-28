@@ -55,8 +55,8 @@ class _SetelanState extends State<SetelanPage> {
     final nama = (profil['a_nama'] ?? '') as String;
     final ada = foto.isNotEmpty && File(foto).existsSync();
     return Scaffold(
-      backgroundColor: const Color(0xFFF6F6F8),
-      appBar: AppBar(backgroundColor: const Color(0xFFF6F6F8)),
+      backgroundColor: const Color(0xFFF1E6D2),
+      appBar: AppBar(backgroundColor: const Color(0xFFF1E6D2)),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         Row(children: [
           CircleAvatar(

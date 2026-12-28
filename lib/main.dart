@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+import 'package:media_kit/media_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'beranda.dart';
@@ -14,6 +16,9 @@ import 'wishlist.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
+    MediaKit.ensureInitialized();
+  } catch (_) {}
+  try {
     await Firebase.initializeApp();
   } catch (e) {
     // Kalau Firebase gagal, aplikasi tetap terbuka (tidak layar putih).
@@ -25,26 +30,45 @@ void main() async {
     theme: ThemeData(
       useMaterial3: true,
       colorScheme: ColorScheme.fromSeed(
-        seedColor: const Color(0xFF333333),
-        dynamicSchemeVariant: DynamicSchemeVariant.monochrome,
-        primary: const Color(0xFF333333),
-        surface: Colors.white,
-        onSurface: const Color(0xFF222222),
-        surfaceContainerHigh: Colors.white,
+        seedColor: const Color(0xFFC1664B),
+        primary: const Color(0xFFB85C43),
+        secondary: const Color(0xFF7A8450),
+        surface: const Color(0xFFFFFBF0),
+        onSurface: const Color(0xFF40302A),
+        surfaceContainerHigh: const Color(0xFFFFFBF0),
         surfaceTint: Colors.transparent,
       ),
-      scaffoldBackgroundColor: Colors.white,
-      appBarTheme: const AppBarTheme(backgroundColor: Colors.white, scrolledUnderElevation: 0),
-      navigationBarTheme: const NavigationBarThemeData(
-          backgroundColor: Colors.white, indicatorColor: Color(0xFFEEEEEE)),
+      scaffoldBackgroundColor: const Color(0xFFF6EFE3),
+      appBarTheme: const AppBarTheme(
+          backgroundColor: Color(0xFFF6EFE3),
+          foregroundColor: Color(0xFF40302A),
+          scrolledUnderElevation: 0),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: const Color(0xFFF6EFE3),
+        indicatorColor: const Color(0xFFC1664B),
+        elevation: 0,
+        surfaceTintColor: Colors.transparent,
+        height: 74,
+        labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: states.contains(WidgetState.selected)
+                ? const Color(0xFFA34E36)
+                : const Color(0xFF8C6F5A))),
+        iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
+            color: states.contains(WidgetState.selected)
+                ? const Color(0xFFFFFBF0)
+                : const Color(0xFF8C6F5A))),
+      ),
       floatingActionButtonTheme: const FloatingActionButtonThemeData(
-          backgroundColor: Color(0xFF333333), foregroundColor: Colors.white),
+          backgroundColor: Color(0xFFC1664B),
+          foregroundColor: Color(0xFFFFFBF0)),
     ),
     home: const Gerbang(),
   ));
 }
 
-const abu = Color(0xFFF6F6F6);
+const abu = Color(0xFFF1E6D2);
 
 /// Halaman masuk. Kalau sudah login Google, langsung ke aplikasi.
 class Gerbang extends StatelessWidget {
@@ -52,11 +76,63 @@ class Gerbang extends StatelessWidget {
 
   Future<void> masuk(BuildContext context) async {
     final pesan = ScaffoldMessenger.of(context);
-    try {
-      await FirebaseAuth.instance.signInWithProvider(GoogleAuthProvider());
-    } catch (e) {
-      pesan.showSnackBar(SnackBar(content: Text('Gagal masuk: $e')));
+    Object? terakhir;
+    for (var coba = 0; coba < 2; coba++) {
+      try {
+        await FirebaseAuth.instance
+            .signInWithProvider(GoogleAuthProvider());
+        return;
+      } catch (e) {
+        terakhir = e;
+        final teks = e.toString();
+        final bisaCobaLagi = teks.contains('encryption key') ||
+            teks.contains('unknown') ||
+            teks.contains('network') ||
+            teks.contains('too-many-requests');
+        if (!bisaCobaLagi || coba == 1) break;
+        await Future.delayed(const Duration(seconds: 1));
+      }
     }
+    try {
+      final g = await GoogleSignIn().signIn();
+      if (g == null) {
+        pesan.showSnackBar(
+            const SnackBar(content: Text('Masuk Google dibatalkan.')));
+        return;
+      }
+      final auth = await g.authentication;
+      await FirebaseAuth.instance.signInWithCredential(
+        GoogleAuthProvider.credential(
+            accessToken: auth.accessToken, idToken: auth.idToken),
+      );
+      return;
+    } catch (e) {
+      terakhir = e;
+    }
+    await masukTamu(context);
+    debugPrint('Semua jalur masuk Google gagal: $terakhir');
+  }
+
+  Future<void> masukTamu(BuildContext context) async {
+    final pesan = ScaffoldMessenger.of(context);
+    try {
+      await FirebaseAuth.instance.signInAnonymously();
+      pesan.showSnackBar(
+        const SnackBar(
+          content: Text('Kamu masuk sebagai tamu dulu ya.'),
+        ),
+      );
+      return;
+    } catch (_) {}
+    if (!context.mounted) return;
+    pesan.showSnackBar(
+      const SnackBar(
+        content: Text(
+            'Kamu masuk sebagai tamu di HP ini dulu ya — fitur online menyusul setelah masuk berhasil.'),
+      ),
+    );
+    Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => const Home()));
   }
 
   @override
@@ -80,6 +156,11 @@ class Gerbang extends StatelessWidget {
               FilledButton(
                 onPressed: () => masuk(context),
                 child: const Text('Masuk dengan Google'),
+              ),
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: () => masukTamu(context),
+                child: const Text('Lanjutkan sebagai tamu'),
               ),
             ]),
           ),
@@ -176,7 +257,22 @@ class _HomeState extends State<Home> {
   @override
   void initState() {
     super.initState();
+    // Share dari TikTok/IG: pasang penerima + pindah ke tab Wishlist.
+    pasangShareMasuk();
+    shareMasuk.addListener(_saatShareMasuk);
     muat();
+  }
+
+  void _saatShareMasuk() {
+    final v = shareMasuk.value;
+    if (!mounted || v == null || v.isEmpty) return;
+    if (tab != 2) setState(() => tab = 2);
+  }
+
+  @override
+  void dispose() {
+    shareMasuk.removeListener(_saatShareMasuk);
+    super.dispose();
   }
 
   Future<void> muat() async {
@@ -275,7 +371,8 @@ class _HomeState extends State<Home> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: tab == 0 || tab == 1 ? null : AppBar(title: const Text('Ell & Ubill')),
+        // Tab Kita, Nonton, dan Wishlist punya kepala sendiri (bebas status bar).
+        appBar: tab == 3 ? AppBar(title: const Text('Ell & Ubill')) : null,
         body: prefs == null
             ? const Center(child: CircularProgressIndicator())
             : [
