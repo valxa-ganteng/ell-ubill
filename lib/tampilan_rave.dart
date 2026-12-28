@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'ikon_rave.dart';
 
 /// Halaman placeholder tampilan Rave — SEMUA isi di sini dummy
 /// (tidak ada data asli, tidak ada jaringan). Tujuannya hanya
@@ -180,7 +181,7 @@ class TampilanRavePage extends StatelessWidget {
           ),
           child: const Row(
             children: [
-              Icon(Icons.search, color: Colors.white54, size: 22),
+              IkonRave('ic_search_white_lobby', ukuran: 22),
               SizedBox(width: 10),
               Text('Cari',
                   style: TextStyle(color: Colors.white38, fontSize: 18)),
@@ -231,11 +232,20 @@ class TampilanRavePage extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Row(
             children: [
-              _kartuLounge(Icons.radio, 'Radio', const Color(0xFF7A4FD0)),
+              _kartuLounge(
+                  const IkonRave('ic_voice_studio_radio',
+                      ukuran: 28),
+                  'Radio',
+                  const Color(0xFF7A4FD0)),
               const SizedBox(width: 10),
-              _kartuLounge(Icons.tv, 'TV', const Color(0xFF39C2D7)),
+              _kartuLounge(const Icon(Icons.tv, color: Colors.white, size: 28),
+                  'TV', const Color(0xFF39C2D7)),
               const SizedBox(width: 10),
-              _kartuLounge(Icons.music_note, 'Musik', const Color(0xFFE5484D)),
+              _kartuLounge(
+                  const Icon(Icons.music_note,
+                      color: Colors.white, size: 28),
+                  'Musik',
+                  const Color(0xFFE5484D)),
             ],
           ),
         ),
@@ -294,8 +304,7 @@ class TampilanRavePage extends StatelessWidget {
                     right: 10,
                     child: Row(
                       children: [
-                        Icon(Icons.remove_red_eye,
-                            color: Colors.white70, size: 14),
+                        IkonRave('ic_eye', ukuran: 14),
                         SizedBox(width: 4),
                         Text('128',
                             style: TextStyle(
@@ -312,7 +321,7 @@ class TampilanRavePage extends StatelessWidget {
     );
   }
 
-  Widget _kartuLounge(IconData ikon, String label, Color warna) {
+  Widget _kartuLounge(Widget anak, String label, Color warna) {
     return Expanded(
       child: Container(
         height: 88,
@@ -327,7 +336,7 @@ class TampilanRavePage extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(ikon, color: Colors.white, size: 28),
+            anak,
             const SizedBox(height: 6),
             Text(label,
                 style: const TextStyle(
@@ -371,7 +380,8 @@ class TampilanRavePage extends StatelessWidget {
                     top: 10,
                     left: 10,
                     child: _pillBulatan(
-                        Icons.arrow_back, 'Kembali (placeholder)'),
+                        const IkonRave('ic_back_arrow', ukuran: 20),
+                        'Kembali (placeholder)'),
                   ),
                   // Badge LIVE (kanan atas).
                   Positioned(
@@ -405,10 +415,14 @@ class TampilanRavePage extends StatelessWidget {
                     right: 10,
                     child: Row(
                       children: [
-                        _pillBulatan(Icons.cast, 'Cast (placeholder)'),
+                        _pillBulatan(
+                            const IkonRave('ic_cast_connected',
+                                ukuran: 20),
+                            'Cast (placeholder)'),
                         const SizedBox(width: 8),
                         _pillBulatan(
-                            Icons.settings, 'Setelan (placeholder)'),
+                            const IkonRave('ic_mesh_settings', ukuran: 20),
+                            'Setelan (placeholder)'),
                       ],
                     ),
                   ),
@@ -442,8 +456,8 @@ class TampilanRavePage extends StatelessWidget {
                                   color: Colors.white38, size: 40),
                             ),
                             Center(
-                              child: Icon(Icons.play_circle_fill,
-                                  color: Colors.white54, size: 40),
+                              child: IkonRave('ic_play_static',
+                                  ukuran: 40, warna: Colors.white54),
                             ),
                           ],
                         ),
@@ -461,9 +475,15 @@ class TampilanRavePage extends StatelessWidget {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            _pillAksi(Icons.chat_bubble_outline, 'Obrolan'),
+                            _pillAksi(
+                                const IkonRave('ic_live_chat',
+                                    ukuran: 18),
+                                'Obrolan'),
                             const SizedBox(width: 10),
-                            _pillAksi(Icons.mic_none, 'Mic'),
+                            _pillAksi(
+                                const IkonRave('ic_live_mic_on',
+                                    ukuran: 18),
+                                'Mic'),
                           ],
                         ),
                         const SizedBox(height: 10),
@@ -559,8 +579,7 @@ class TampilanRavePage extends StatelessWidget {
                 CircleAvatar(
                   radius: 18,
                   backgroundColor: Color(0xFF262626),
-                  child: Icon(Icons.mic_none,
-                      color: Colors.white70, size: 18),
+                  child: IkonRave('ic_live_mic_on', ukuran: 18),
                 ),
                 SizedBox(width: 10),
                 Expanded(
@@ -568,7 +587,7 @@ class TampilanRavePage extends StatelessWidget {
                       style:
                           TextStyle(color: Colors.white38, fontSize: 14)),
                 ),
-                Icon(Icons.send, color: Colors.white54, size: 20),
+                IkonRave('ic_send', ukuran: 20),
               ],
             ),
           ),
@@ -577,7 +596,7 @@ class TampilanRavePage extends StatelessWidget {
     );
   }
 
-  Widget _pillBulatan(IconData ikon, String label) {
+  Widget _pillBulatan(Widget anak, String label) {
     return Tooltip(
       message: label,
       child: Container(
@@ -587,12 +606,12 @@ class TampilanRavePage extends StatelessWidget {
           color: Colors.black.withValues(alpha: 0.55),
           shape: BoxShape.circle,
         ),
-        child: Icon(ikon, color: Colors.white, size: 20),
+        child: anak,
       ),
     );
   }
 
-  Widget _pillAksi(IconData ikon, String label) {
+  Widget _pillAksi(Widget anak, String label) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       decoration: BoxDecoration(
@@ -603,7 +622,7 @@ class TampilanRavePage extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(ikon, color: Colors.white, size: 18),
+          anak,
           const SizedBox(width: 8),
           Text(label,
               style: const TextStyle(
@@ -677,7 +696,7 @@ class TampilanRavePage extends StatelessWidget {
                         fontSize: 17,
                         fontWeight: FontWeight.w800)),
               ),
-              Icon(Icons.search, color: Colors.white70, size: 24),
+              IkonRave('ic_search_white_lobby', ukuran: 24),
             ],
           ),
         ),
@@ -798,16 +817,7 @@ class TampilanRavePage extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 120,
-              height: 84,
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.06),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: const Icon(Icons.search_off,
-                  color: Colors.white38, size: 40),
-            ),
+            const IkonRave('ic_no_videos_found', ukuran: 120),
             const SizedBox(height: 20),
             const Text('Tidak ada video (placeholder)',
                 style: TextStyle(color: Colors.white54, fontSize: 14)),
