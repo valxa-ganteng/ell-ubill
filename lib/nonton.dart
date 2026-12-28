@@ -3701,11 +3701,12 @@ class _GotubePageState extends State<_GotubePage> {
   List<Map<String, dynamic>> _hasil = [];
   bool _muat = false;
   String _galat = '';
+  String _katAktif = 'featured';
 
   @override
   void initState() {
     super.initState();
-    _cari('');
+    _cari('', 'featured');
   }
 
   @override
@@ -3714,12 +3715,14 @@ class _GotubePageState extends State<_GotubePage> {
     super.dispose();
   }
 
-  Future<void> _cari(String q) async {
+  Future<void> _cari(String q, [String kat = 'featured']) async {
     if (_muat) return;
+    final kataAwal = q.trim();
     if (mounted) {
       setState(() {
         _muat = true;
         _galat = '';
+        _katAktif = kataAwal.isEmpty ? kat : 'cari';
       });
     }
     final client = HttpClient();
@@ -3735,7 +3738,9 @@ class _GotubePageState extends State<_GotubePage> {
           tokenMentah.isNotEmpty ? tokenMentah : _serverTokenBawaan;
       final kata = q.trim();
       final alamat = kata.isEmpty
-          ? '$base/api/feed'
+          ? (_katAktif == 'featured'
+              ? '$base/api/feed'
+              : '$base/api/feed?cat=$_katAktif')
           : '$base/api/feed?q=${Uri.encodeQueryComponent(kata)}';
       final req = await client
           .getUrl(Uri.parse(alamat))
@@ -3881,6 +3886,52 @@ class _GotubePageState extends State<_GotubePage> {
                           color: Colors.white),
                     ),
                   ]),
+                ),
+              ),
+              SizedBox(
+                height: 44,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  children: [
+                    for (final c in const [
+                      ('featured', 'Unggulan'),
+                      ('popular', 'Populer'),
+                      ('music', 'Musik'),
+                      ('gaming', 'Gaming'),
+                      ('movies', 'Film'),
+                    ])
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: GestureDetector(
+                          onTap: () {
+                            _cariCtrl.clear();
+                            _cari('', c.$1);
+                          },
+                          child: Container(
+                            alignment: Alignment.center,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: _katAktif == c.$1
+                                  ? Colors.white
+                                  : Colors.white.withValues(alpha: 0.08),
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                  color: Colors.white
+                                      .withValues(alpha: 0.12)),
+                            ),
+                            child: Text(c.$2,
+                                style: TextStyle(
+                                    color: _katAktif == c.$1
+                                        ? Colors.black
+                                        : Colors.white,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700)),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
               Expanded(

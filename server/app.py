@@ -177,8 +177,13 @@ def _fmt_durasi(det):
     return f"{menit}:{detik:02d}"
 
 
-def fetch_feed(q=None):
-    kunci = (q or "").strip().lower()
+def fetch_feed(q=None, cat=None):
+    kata = (q or "").strip()
+    kategori = (cat or "featured").strip().lower()
+    if kategori not in ("featured", "popular", "music", "gaming", "movies"):
+        kategori = "featured"
+    # Kunci cache terpisah per kueri/kategori agar hasil tidak tertukar.
+    kunci = ("q:" + kata.lower()) if kata else ("cat:" + kategori)
     now = time.time()
     with _cache_lock:
         ent = _feed_cache.get(kunci)
@@ -186,9 +191,33 @@ def fetch_feed(q=None):
             return ent[1]
     from yt_dlp import YoutubeDL
 
-    if kunci:
-        sumber = [f"ytsearch9:{q.strip()}"]
+    if kata:
+        sumber = [f"ytsearch9:{kata}"]
         cadangan = []
+    elif kategori == "music":
+        sumber = [
+            "ytsearch8:musik viral terbaru",
+            "ytsearch8:musik trending hari ini",
+        ]
+        cadangan = []
+    elif kategori == "gaming":
+        sumber = [
+            "https://www.youtube.com/gaming/trending",
+            "ytsearch8:game trending terbaru",
+        ]
+        cadangan = []
+    elif kategori == "movies":
+        sumber = [
+            "https://charts.youtube.com/charts/TrendingTrailers",
+            "ytsearch8:trailer film terbaru",
+        ]
+        cadangan = []
+    elif kategori == "popular":
+        sumber = [
+            "https://www.youtube.com/feed/trending",
+            "https://charts.youtube.com/charts/TrendingVideos/RightNow",
+        ]
+        cadangan = ["ytsearch8:video viral hari ini"]
     else:
         # Sumber grafik resmi tanpa login (pola daftar sumber
         # Rave) lebih dulu; pencarian judul hanya cadangan bila
@@ -241,7 +270,7 @@ def fetch_feed(q=None):
         return hasil
 
     per = _ambil(sumber)
-    if not kunci and sum(len(r) for r in per) < 6:
+    if not kata and sum(len(r) for r in per) < 6:
         per += _ambil(cadangan)
     out = []
     seen = set()
@@ -350,8 +379,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send_json(401, {"error": "token salah"})
             qs = parse_qs(u.query)
             q = (qs.get("q") or [""])[0][:80].strip()
+            cat = (qs.get("cat") or ["featured"])[0][:20].strip()
             try:
-                videos = fetch_feed(q or None)
+                videos = fetch_feed(q or None, cat)
             except Exception as e:  # yt-dlp gagal total
                 return self._send_json(502, {"error": f"feed gagal: {e}"})
             if not videos:
