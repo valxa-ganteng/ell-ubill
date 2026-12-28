@@ -22,6 +22,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart' hide Video;
+import 'tampilan_rave.dart';
 
 const _uaStreamYt =
     'com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip';
@@ -968,6 +969,13 @@ class _NontonPageState extends State<NontonPage> {
               ]),
             ),
           ),
+        ),
+        IconButton(
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => const TampilanRavePage())),
+          icon: const Icon(Icons.palette_outlined,
+              color: Colors.white, size: 24),
+          tooltip: 'Tampilan Rave (placeholder)',
         ),
         IconButton(
           onPressed: _aktivitas,
