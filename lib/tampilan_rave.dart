@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart'
@@ -57,8 +56,7 @@ class _TampilanRavePageState extends State<TampilanRavePage> {
         final boundary =
             ctx.findRenderObject() as RenderRepaintBoundary;
         final gambar = await boundary.toImage(pixelRatio: 2.0);
-        final byteData =
-            await gambar.toByteData(format: ui.ImageFormat.png);
+        final byteData = await gambar.toByteData();
         gambar.dispose();
         if (byteData == null) continue;
         final file = File('${folder.path}/bagian_${i + 1}.png');
