@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'ikon_rave.dart';
+import 'package:lottie/lottie.dart';
 
 /// Halaman placeholder tampilan Rave — SEMUA isi di sini dummy
 /// (tidak ada data asli, tidak ada jaringan). Tujuannya hanya
@@ -70,6 +71,8 @@ class TampilanRavePage extends StatelessWidget {
               _jelajah(),
               _judulBagian('5 · PANEL KOSONG'),
               _kosong(),
+              _judulBagian('6 · ANIMASI ASLI (video_ff)'),
+              _animasi(),
             ],
           ),
         ],
@@ -806,6 +809,32 @@ class TampilanRavePage extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+
+  // -------------------------------------------------------------- animasi
+  Widget _animasi() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.black,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+        ),
+        child: Column(
+          children: [
+            const Text(
+                'Panah fast-forward pemutar Rave — berputar terus sebagai contoh (assets/anim/video_ff.json)',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white54, fontSize: 12)),
+            const SizedBox(height: 8),
+            Lottie.asset('assets/anim/video_ff.json',
+                width: 220, height: 88, repeat: true, animate: true),
+          ],
+        ),
+      ),
     );
   }
 
