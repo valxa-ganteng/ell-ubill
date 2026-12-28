@@ -1,4 +1,10 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart'
+    show RenderAbstractViewport, RenderRepaintBoundary;
+import 'package:path_provider/path_provider.dart';
 import 'ikon_rave.dart';
 import 'package:lottie/lottie.dart';
 
@@ -13,8 +19,77 @@ import 'package:lottie/lottie.dart';
 /// 38dp, logo tengah 200x31dp, kolom cari radius 16dp, kartu
 /// floating_play 208x117dp radius 15dp margin bawah 70dp,
 /// seekbar tinggi 4dp padding 11dp, badge DM 16x16dp.
-class TampilanRavePage extends StatelessWidget {
+class TampilanRavePage extends StatefulWidget {
   const TampilanRavePage({super.key});
+
+  @override
+  State<TampilanRavePage> createState() => _TampilanRavePageState();
+}
+
+class _TampilanRavePageState extends State<TampilanRavePage> {
+  final _scrollCtrl = ScrollController();
+  final List<GlobalKey> _kunciBagian =
+      List<GlobalKey>.generate(6, (_) => GlobalKey());
+  bool _menyimpanSs = false;
+
+  /// Screenshot otomatis semua bagian: halaman scroll sendiri
+  /// dari bagian ke bagian, tiap bagian disimpan jadi PNG ke
+  /// folder files aplikasi (terbuka lewat ZArchiver).
+  Future<void> _screenshotSemua() async {
+    if (_menyimpanSs) return;
+    setState(() => _menyimpanSs = true);
+    try {
+      final base = await getExternalStorageDirectory();
+      final folder = Directory('${base!.path}/tampilan_rave');
+      await folder.create(recursive: true);
+      var berhasil = 0;
+      for (var i = 0; i < _kunciBagian.length; i++) {
+        final ctx = _kunciBagian[i].currentContext;
+        if (ctx == null) continue;
+        final box = ctx.findRenderObject() as RenderBox;
+        final target =
+            RenderAbstractViewport.of(box).getOffsetToReveal(box, 0.0).offset;
+        await _scrollCtrl.animateTo(
+            target.clamp(0.0, _scrollCtrl.position.maxScrollExtent),
+            duration: const Duration(milliseconds: 350),
+            curve: Curves.easeOut);
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+        final boundary =
+            ctx.findRenderObject() as RenderRepaintBoundary;
+        final gambar = await boundary.toImage(pixelRatio: 2.0);
+        final byteData =
+            await gambar.toByteData(format: ui.ImageFormat.png);
+        gambar.dispose();
+        if (byteData == null) continue;
+        final file = File('${folder.path}/bagian_${i + 1}.png');
+        await file.writeAsBytes(byteData.buffer.asUint8List());
+        berhasil++;
+      }
+      if (mounted) {
+        showDialog<void>(
+          context: context,
+          builder: (_) => AlertDialog(
+            title: const Text('Screenshot otomatis selesai'),
+            content: SelectableText(
+                'Berhasil menyimpan $berhasil gambar ke:\n${folder.path}'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Tutup'),
+              ),
+            ],
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Gagal screenshot otomatis: $e')));
+      }
+    } finally {
+      if (mounted) setState(() => _menyimpanSs = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -59,20 +134,37 @@ class TampilanRavePage extends StatelessWidget {
             child: _bolaLatar(const Color(0xFF5A2E6E)),
           ),
           ListView(
+            controller: _scrollCtrl,
             padding: const EdgeInsets.fromLTRB(0, 8, 0, 40),
             children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+                child: FilledButton.icon(
+                  onPressed: _menyimpanSs ? null : _screenshotSemua,
+                  icon: _menyimpanSs
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                              color: Colors.black87, strokeWidth: 2))
+                      : const Icon(Icons.photo_camera_outlined),
+                  label: Text(_menyimpanSs
+                      ? 'Sedang menyimpan…'
+                      : 'Screenshot otomatis semua bagian'),
+                ),
+              ),
               _judulBagian('1 · LAYAR UTAMA — LOBBY'),
-              _lobby(),
+              RepaintBoundary(key: _kunciBagian[0], child: _lobby()),
               _judulBagian('2 · RUANG NONTON'),
-              _ruang(),
+              RepaintBoundary(key: _kunciBagian[1], child: _ruang()),
               _judulBagian('3 · PEMUTAR VIDEO'),
-              _pemutar(),
+              RepaintBoundary(key: _kunciBagian[2], child: _pemutar()),
               _judulBagian('4 · JELAJAH'),
-              _jelajah(),
+              RepaintBoundary(key: _kunciBagian[3], child: _jelajah()),
               _judulBagian('5 · PANEL KOSONG'),
-              _kosong(),
+              RepaintBoundary(key: _kunciBagian[4], child: _kosong()),
               _judulBagian('6 · ANIMASI ASLI (video_ff)'),
-              _animasi(),
+              RepaintBoundary(key: _kunciBagian[5], child: _animasi()),
             ],
           ),
         ],
