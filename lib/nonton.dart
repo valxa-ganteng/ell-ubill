@@ -5951,8 +5951,18 @@ class _RuangNontonState extends State<RuangNontonPage>
       _ytBisu = m['muted'] == true;
       final qs = m['qualities'];
       if (qs is List) {
-        _ytKualitasTersedia =
-            qs.map((e) => e.toString()).toList();
+        // Ala ManifestoQuality Rave: menu kualitas selalu
+        // menurun dari kualitas tertinggi; kunci yang tidak
+        // dikenal diletakkan paling akhir apa adanya.
+        final mentah = qs.map((e) => e.toString()).toList();
+        mentah.sort((a, b) {
+          final ia = _daftarKualitasYt.indexOf(a);
+          final ib = _daftarKualitasYt.indexOf(b);
+          final ka = ia < 0 ? _daftarKualitasYt.length : ia;
+          final kb = ib < 0 ? _daftarKualitasYt.length : ib;
+          return ka.compareTo(kb);
+        });
+        _ytKualitasTersedia = mentah;
       }
       final qAktif = (m['quality'] ?? '').toString();
       if (qAktif.isNotEmpty) _ytKualitasAktif = qAktif;
@@ -8359,6 +8369,13 @@ class _RuangNontonState extends State<RuangNontonPage>
     // asli) atau halaman login Netflix, sentuhan harus sampai ke
     // WebView — lapisan penangkap ketukan dan overlay dimatikan.
     final lolosSentuh = _ytIklan || (_gagalNf && _urlWeb.contains('/login'));
+    // Kartu floating_play ala layout ruang nonton Rave:
+    // thumbnail video melayang di pojok kanan bawah.
+    final thumbFloating = (video?.thumb ?? '').isNotEmpty
+        ? video!.thumb
+        : (_videoIdYt.isNotEmpty
+            ? 'https://i.ytimg.com/vi/$_videoIdYt/hqdefault.jpg'
+            : '');
     return ColoredBox(
       color: Colors.black,
       child: Stack(fit: StackFit.expand, children: [
@@ -8425,6 +8442,56 @@ class _RuangNontonState extends State<RuangNontonPage>
             ),
           ),
         if (_modeYt && _gagalMuatWeb) _kartuGagalVideo(),
+        if (_modeYt && !_overlayTampil && !lolosSentuh && !_gagalMuatWeb)
+          Positioned(
+            right: 12,
+            bottom: 70,
+            child: GestureDetector(
+              onTap: _tampilOverlayYt,
+              child: Container(
+                width: 208,
+                height: 117,
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.75),
+                  borderRadius: BorderRadius.circular(15),
+                  boxShadow: [
+                    BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.45),
+                        blurRadius: 4,
+                        offset: const Offset(0, 2)),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(15),
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        if (thumbFloating.isNotEmpty)
+                          Image.network(
+                            thumbFloating,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => const Center(
+                              child: Icon(Icons.play_circle_fill,
+                                  color: Colors.white70, size: 36),
+                            ),
+                          ),
+                        Center(
+                          child: Icon(
+                            Icons.play_circle_fill,
+                            color:
+                                Colors.white.withValues(alpha: 0.5),
+                            size: 40,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
         if (!_modeYt && _gagalNf && _urlWeb.contains('/login'))
           Positioned(
             left: 0,

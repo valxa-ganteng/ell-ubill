@@ -140,6 +140,12 @@ def resolve(video_id, height=None):
             "skip_download": True,
             "noplaylist": True,
             "socket_timeout": 20,
+            # Tahapan resolver ala Rave (RavePreviewResolver
+            # youtubeIos): coba client iOS/Android yang memberi
+            # URL file langsung lebih dulu, web terakhir.
+            "extractor_args": {
+                "youtube": {"player_client": ["ios", "android", "web"]}
+            },
         }
         with YoutubeDL(opts) as ydl:
             info = ydl.extract_info(
